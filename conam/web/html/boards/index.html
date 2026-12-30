@@ -1,5 +1,16 @@
-<h1>Boards</h1>
-<p class="empty">{{empty_boards}}</p>
-<ul class="board-list">
-{{#boards}}<li class="board-row"><a href="/{{board_slug}}/">{{board_label}}</a> <span class="board-name">{{board_name}}</span> <span class="board-description">{{board_description}}</span></li>
-{{/boards}}</ul>
+<section class="box info-box">
+	<h2 class="box-header-dark">What is Conam?</h2>
+	<div class="box-body">
+		<p>Conam is an anonymous, community-driven platform for discussion, media sharing and communication. Anyone can participate without an account, and accounts are optional.</p> <br>
+		<p>Make sure to read the <a href="/rules/">Rules</a> before posting and checkout the <a href="/faq/">FAQ</a> if you have any questions.</p>
+	</div>
+</section>
+<section class="box">
+	<h2 class="box-header">Boards</h2>
+	<div class="box-body">
+		<p class="empty">{{empty_boards}}</p>
+		<ul class="board-list">
+{{#boards}}<li class="board-tile"><a class="board-link" href="/{{board_slug}}/"><span class="board-slug">{{board_label}}</span><span class="board-name">{{board_name}}</span></a></li>
+{{/boards}}		</ul>
+	</div>
+</section>

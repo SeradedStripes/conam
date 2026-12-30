@@ -49,6 +49,47 @@ fn test_index_lists_boards() {
 	assert resp.body.contains('Anime &amp; Manga')
 }
 
+fn test_index_has_no_sidebar_or_footer() {
+	resp := get('/')
+	assert resp.status_code == 200
+	assert !resp.body.contains('sidebar')
+	assert !resp.body.contains('site-footer')
+	assert !resp.body.contains('brand-mark')
+	assert resp.body.contains('box-header')
+	assert resp.body.contains('What is Conam?')
+}
+
+fn test_index_shows_no_board_descriptions() {
+	resp := get('/')
+	assert resp.status_code == 200
+	// Descriptions live on the board pages, not the front page.
+	assert !resp.body.contains('Donor-exclusive thread creation')
+	assert !resp.body.contains('Mafia-related discussions')
+	assert !resp.body.contains('Public voice calls and discussions')
+	assert resp.body.contains('board-tile')
+	// The description is still shown on the board itself.
+	board := get('/do/')
+	assert board.body.contains('Donor-exclusive thread creation')
+}
+
+fn test_rules_page() {
+	resp := get('/rules/')
+	assert resp.status_code == 200
+	assert resp.body.contains('Global Rules')
+	assert resp.body.contains('rule-example')
+	assert resp.body.contains('ie. commonly 18+')
+	css := get('/style.css')
+	assert css.body.contains('.rules-list')
+	assert css.body.contains('.rule-example')
+	assert css.body.contains('.rule-number')
+}
+
+fn test_rules_without_trailing_slash_redirects() {
+	resp := get('/rules')
+	assert resp.status_code == 303
+	assert (resp.header.get(.location) or { '' }) == '/rules/'
+}
+
 fn test_board_page() {
 	resp := get('/a/')
 	assert resp.status_code == 200

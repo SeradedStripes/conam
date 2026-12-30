@@ -2,9 +2,6 @@ module web
 
 import db
 import net.http
-import time
-
-pub const version = '0.0.1'
 
 pub struct Server {
 mut:
@@ -26,18 +23,8 @@ pub fn run(addr string, store db.Store) {
 }
 
 pub fn (mut s Server) handle(req http.Request) http.Response {
-	started := time.now().unix_nano()
 	path := req.url.all_before('?')
-	return finish_response(s.route(req, path), started)
-}
-
-// finish_response stamps the server-side load time into the footer.
-// new_response sets Content-Length from the unstamped body, so refresh it.
-fn finish_response(resp http.Response, started i64) http.Response {
-	mut stamped := resp
-	stamped.body = stamped.body.replace('{{load_time}}', format_load_time(time.now().unix_nano() - started))
-	stamped.header.set(.content_length, stamped.body.len.str())
-	return stamped
+	return s.route(req, path)
 }
 
 fn (mut s Server) route(req http.Request, path string) http.Response {
@@ -50,6 +37,12 @@ fn (mut s Server) route(req http.Request, path string) http.Response {
 		}
 		'/style.css' {
 			return stylesheet_response()
+		}
+		'/rules' {
+			return redirect('/rules/')
+		}
+		'/rules/' {
+			return html_response(.ok, render_rules())
 		}
 		else {
 			trimmed := path.trim('/')
