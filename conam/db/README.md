@@ -30,13 +30,22 @@
 
 ## Running against PostgreSQL
 
+- The PostgreSQL driver is opt-in via the `conam_pg` compile-time flag.
+- Plain builds (`just run`, `just test`) need no libpq and use the in-memory `dev` store.
+- With `-d conam_pg`, the build requires libpq headers and library (for example `libpq-dev` on Debian/Ubuntu, `postgresql-libs` on Arch).
+- Release and OCI builds pass `-d conam_pg`.
+- With the flag absent, configuring `CONAM_DATABASE_URL` fails with a clear rebuild hint.
+
+```sh
+just run-postgres
+CONAM_DATABASE_URL=postgres://conam@127.0.0.1:5432/conam just run-postgres
+```
+
 - Set `CONAM_DATABASE_URL` to a libpq connection string, for example `postgres://conam@127.0.0.1:5432/conam`.
-- With no connection string, `main` uses the in-memory `dev` store instead.
-- Building requires the libpq headers and library (for example `libpq-dev` on Debian/Ubuntu).
 - The binary links libpq dynamically until the in-house engine lands.
 
 ```sh
-CONAM_TEST_DATABASE_URL=postgres://conam@127.0.0.1:5432/conam_test v -cc gcc test conam/
+CONAM_TEST_DATABASE_URL=postgres://conam@127.0.0.1:5432/conam_test v -cc gcc -d conam_pg test conam/db/
 ```
 
 - Without `CONAM_TEST_DATABASE_URL`, the live test above is skipped.

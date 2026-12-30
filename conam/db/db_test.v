@@ -31,19 +31,25 @@ fn test_split_sql_statements_skips_comments() {
 	assert statements[1].trim_space() == 'select 2'
 }
 
-fn test_pg_bool() {
-	assert pg_bool('t')
-	assert pg_bool('true')
-	assert pg_bool('TRUE')
-	assert pg_bool('1')
-	assert !pg_bool('f')
-	assert !pg_bool('false')
-	assert !pg_bool('')
+$if conam_pg ? {
+	fn test_pg_bool() {
+		assert pg_bool('t')
+		assert pg_bool('true')
+		assert pg_bool('TRUE')
+		assert pg_bool('1')
+		assert !pg_bool('f')
+		assert !pg_bool('false')
+		assert !pg_bool('')
+	}
 }
 
 fn test_new_postgres_rejects_empty_conninfo() {
 	new_postgres('  ') or {
-		assert err.msg().contains('connection string is empty')
+		$if conam_pg ? {
+			assert err.msg().contains('connection string is empty')
+		} $else {
+			assert err.msg().contains('not compiled in')
+		}
 		return
 	}
 	assert false

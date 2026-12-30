@@ -36,10 +36,6 @@ jobs:
         uses: ./.github/actions/setup-v
         with:
           version: 0.5.3
-      - name: Install libpq
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libpq-dev
       - name: Verify formatting
         run: v fmt -verify conam/
       - name: Run tests
@@ -61,7 +57,7 @@ jobs:
       - name: Build Conam
         run: |
           mkdir -p dist
-          v -cc gcc -prod -o dist/conam conam/main.v
+          v -cc gcc -prod -d conam_pg -o dist/conam conam/main.v
           test -x dist/conam
       - name: Upload Conam binary
         uses: actions/upload-artifact@v7
