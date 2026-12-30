@@ -90,6 +90,23 @@ fn test_rules_without_trailing_slash_redirects() {
 	assert (resp.header.get(.location) or { '' }) == '/rules/'
 }
 
+fn test_faq_page() {
+	resp := get('/faq/')
+	assert resp.status_code == 200
+	assert resp.body.contains('Do I need an account')
+	assert resp.body.contains('120 active threads')
+	assert resp.body.contains('faq-list')
+	css := get('/style.css')
+	assert css.body.contains('.faq-list')
+	assert css.body.contains('.faq-question')
+}
+
+fn test_faq_without_trailing_slash_redirects() {
+	resp := get('/faq')
+	assert resp.status_code == 303
+	assert (resp.header.get(.location) or { '' }) == '/faq/'
+}
+
 fn test_board_page() {
 	resp := get('/a/')
 	assert resp.status_code == 200

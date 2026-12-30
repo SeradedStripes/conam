@@ -44,6 +44,12 @@ fn (mut s Server) route(req http.Request, path string) http.Response {
 		'/rules/' {
 			return html_response(.ok, render_rules())
 		}
+		'/faq' {
+			return redirect('/faq/')
+		}
+		'/faq/' {
+			return html_response(.ok, render_faq())
+		}
 		else {
 			trimmed := path.trim('/')
 			slug := trimmed.all_before('/')

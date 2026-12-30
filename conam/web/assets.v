@@ -6,6 +6,7 @@ const layout_template = $embed_file('html/layout.html').to_string()
 const index_template = $embed_file('html/boards/index.html').to_string()
 const board_template = $embed_file('html/boards/board.html').to_string()
 const rules_template = $embed_file('html/boards/rules.html').to_string()
+const faq_template = $embed_file('html/boards/faq.html').to_string()
 const not_found_template = $embed_file('html/errors/not_found.html').to_string()
 const error_template = $embed_file('html/errors/error.html').to_string()
 const stylesheet = $embed_file('css/style.css').to_string()
@@ -65,6 +66,10 @@ fn render_board(board boards.Board) string {
 
 fn render_rules() string {
 	return render_layout('Rules', rules_template)
+}
+
+fn render_faq() string {
+	return render_layout('FAQ', faq_template)
 }
 
 fn render_not_found() string {

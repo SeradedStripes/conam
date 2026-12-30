@@ -14,6 +14,7 @@
 - Boards: `GET /`, `GET /<slug>/` for each board slug (for example `/a/`, `/cal/`).
 - `GET /<slug>` redirects to `/<slug>/`.
 - Rules: `GET /rules/` (`GET /rules` redirects to `/rules/`).
+- FAQ: `GET /faq/` (`GET /faq` redirects to `/faq/`).
 - Assets: `GET /style.css`.
 - Anything else returns the not-found page.
 

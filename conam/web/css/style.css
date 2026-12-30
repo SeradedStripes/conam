@@ -160,6 +160,25 @@ a:hover {
 	color: #7a2e44;
 	font-style: italic;
 }
+.faq-list {
+	margin: 0;
+	display: grid;
+	gap: 1.1rem;
+	max-width: 48rem;
+	font-size: 15px;
+	line-height: 1.6;
+}
+.faq-question {
+	margin: 0 0 0.25rem;
+	color: var(--accent-dark);
+	font-weight: 700;
+}
+.faq-answer {
+	margin: 0;
+}
+.faq-list .faq-answer p {
+	margin: 0;
+}
 .empty {
 	color: var(--muted);
 }
