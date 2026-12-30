@@ -86,4 +86,14 @@ fn test_postgres_live() {
 
 	// The seeded catalogue must stay in step with the static one.
 	assert list.map(it.slug) == boards.initial_boards().map(it.slug)
+
+	// Posting a thread stores it and lists it newest-first.
+	subject := 'live test ${new_uid()!}'
+	created := client.create_thread('a', subject, 'live test body')!
+	assert created.board_slug == 'a'
+	assert created.created_at.len == 16
+	thread_list := client.threads('a')!
+	assert thread_list.len > 0
+	assert thread_list[0].uid == created.uid
+	assert thread_list[0].subject == subject
 }

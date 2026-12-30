@@ -103,6 +103,44 @@ $if conam_pg ? {
 		return board_from_row(rows[0]), true
 	}
 
+	const thread_columns = "uid, board_slug, subject, body, author_name, author_id, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), to_char(last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')"
+
+	pub fn (c Client) threads(board_slug string) ![]Thread {
+		rows := c.pool.exec_param_many('SELECT ${thread_columns} FROM threads WHERE board_slug = $1 ORDER BY last_activity_at DESC, created_at DESC',
+			[board_slug])!
+		mut list := []Thread{cap: rows.len}
+		for row in rows {
+			list << thread_from_row(row)
+		}
+		return list
+	}
+
+	pub fn (c Client) create_thread(board_slug string, subject string, body string) !Thread {
+		uid := new_uid()!
+		rows := c.pool.exec_param_many('INSERT INTO threads (uid, board_slug, subject, body, author_name, author_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${thread_columns}',
+			[uid, board_slug, subject, body, anonymous_author_name, anonymous_author_id])!
+		if rows.len == 0 {
+			return error('db: thread insert returned no row')
+		}
+		created := thread_from_row(rows[0])
+		c.pool.exec_param_many('DELETE FROM threads WHERE board_slug = $1 AND uid NOT IN (SELECT uid FROM threads WHERE board_slug = $1 ORDER BY last_activity_at DESC, created_at DESC LIMIT $2)',
+			[board_slug, max_threads_per_board.str()])!
+		return created
+	}
+
+	fn thread_from_row(row pg.Row) Thread {
+		return Thread{
+			uid:              row.val(0)
+			board_slug:       row.val(1)
+			subject:          row.val(2)
+			body:             row.val(3)
+			author_name:      row.val(4)
+			author_id:        row.val(5)
+			created_at:       row.val(6)
+			last_activity_at: row.val(7)
+		}
+	}
+
 	fn board_from_row(row pg.Row) boards.Board {
 		return boards.Board{
 			slug:               row.val(0)
@@ -149,6 +187,14 @@ $if conam_pg ? {
 	}
 
 	pub fn (c Client) board_by_slug(_slug string) !(boards.Board, bool) {
+		return error(not_compiled_in)
+	}
+
+	pub fn (c Client) threads(_board_slug string) ![]Thread {
+		return error(not_compiled_in)
+	}
+
+	pub fn (c Client) create_thread(_board_slug string, _subject string, _body string) !Thread {
 		return error(not_compiled_in)
 	}
 }

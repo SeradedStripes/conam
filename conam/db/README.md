@@ -8,6 +8,10 @@
 
 - `boards()` returns every board in display order.
 - `board_by_slug(slug)` returns the board plus `found`.
+- `threads(board_slug)` returns a board's threads, most recent activity first.
+- `create_thread(board_slug, subject, body)` stores a new anonymous thread.
+- Boards keep at most 120 active threads, pruning the least recently active.
+- Thread timestamps are display-ready `YYYY-MM-DD HH:MM` strings in UTC.
 - Unknown slugs return `found=false` with no error.
 - Failed queries return an error.
 - Callers must not assume PostgreSQL types, SQL dialect, or `$1` parameters.

@@ -7,18 +7,26 @@
 			<p class="board-note">{{board_note}}</p>
 		</div>
 	</section>
-	<form class="composer" method="post" action="">
+	<form class="composer" method="post" action="/{{board_slug}}/">
 		<div class="avatar" aria-hidden="true">?</div>
 		<div class="composer-main">
-			<textarea rows="3" disabled placeholder="Start a new thread on {{board_label}}"></textarea>
+			<input class="composer-subject" type="text" name="subject" maxlength="100" placeholder="Subject (optional)" value="{{draft_subject}}">
+			<textarea rows="3" name="body" maxlength="4100" placeholder="Start a new thread on {{board_label}}">{{draft_body}}</textarea>
+			<p class="composer-error">{{draft_error}}</p>
 			<div class="composer-actions">
-				<span class="composer-note">Posting is not available yet.</span>
-				<button type="submit" disabled>Post</button>
+				<span class="composer-note">Posting as Anonymous - 0000000000</span>
+				<button type="submit">Post</button>
 			</div>
 		</div>
 	</form>
-	<div class="feed-empty">
-		<h3>No threads yet.</h3>
-		<p>Be the first to start a discussion on {{board_label}}.</p>
-	</div>
+{{#threads}}<article class="thread-card">
+		<div class="post">
+			<div class="avatar" aria-hidden="true">?</div>
+			<div class="post-main">
+				<p class="post-head"><span class="post-author">{{author_name}} - {{author_id}}</span> <span class="post-subject">{{subject}}</span> <time>{{created_at}}</time></p>
+				<p class="post-body">{{body}}</p>
+			</div>
+		</div>
+	</article>
+{{/threads}}{{empty_state}}
 </div>

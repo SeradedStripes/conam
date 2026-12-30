@@ -221,6 +221,27 @@ a:hover {
 	flex: 1;
 	min-width: 0;
 }
+.composer-subject {
+	width: 100%;
+	box-sizing: border-box;
+	border: none;
+	font: inherit;
+	font-weight: 700;
+	padding: 0.25rem 0;
+	background: transparent;
+	color: var(--ink);
+}
+.composer-subject:focus {
+	outline: none;
+}
+.composer-error {
+	margin: 0.25rem 0 0;
+	color: var(--accent-dark);
+	font-weight: 700;
+}
+.composer-error:empty {
+	display: none;
+}
 .composer textarea {
 	width: 100%;
 	box-sizing: border-box;
@@ -254,10 +275,6 @@ a:hover {
 	font-weight: 700;
 	padding: 0.4rem 1.1rem;
 	cursor: pointer;
-}
-.composer button:disabled {
-	opacity: 0.5;
-	cursor: not-allowed;
 }
 .feed-empty {
 	padding: 2rem 1rem;

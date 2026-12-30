@@ -13,4 +13,9 @@ pub interface Store {
 mut:
 	boards() ![]boards.Board
 	board_by_slug(slug string) !(boards.Board, bool)
+	// threads returns a board's threads, most recent activity first.
+	threads(board_slug string) ![]Thread
+	// create_thread stores a new anonymous thread and returns it.
+	// Boards keep at most max_threads_per_board active threads.
+	create_thread(board_slug string, subject string, body string) !Thread
 }

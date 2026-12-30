@@ -1,11 +1,19 @@
 module web
 
 import boards
+import db
 import net.http
 
 struct TestStore {
 mut:
-	fail bool
+	fail    bool
+	threads map[string][]db.Thread
+}
+
+fn new_test_store() TestStore {
+	return TestStore{
+		threads: map[string][]db.Thread{}
+	}
 }
 
 fn (s TestStore) boards() ![]boards.Board {
@@ -23,8 +31,40 @@ fn (s TestStore) board_by_slug(slug string) !(boards.Board, bool) {
 	return board, true
 }
 
+fn (s TestStore) threads(board_slug string) ![]db.Thread {
+	if s.fail {
+		return error('store failure')
+	}
+	stored := s.threads[board_slug] or { []db.Thread{} }
+	mut list := []db.Thread{cap: stored.len}
+	for i := stored.len - 1; i >= 0; i-- {
+		list << stored[i]
+	}
+	return list
+}
+
+fn (mut s TestStore) create_thread(board_slug string, subject string, body string) !db.Thread {
+	if s.fail {
+		return error('store failure')
+	}
+	created := db.Thread{
+		uid:              'test-uid-${s.threads[board_slug].len}'
+		board_slug:       board_slug
+		subject:          subject
+		body:             body
+		author_name:      db.anonymous_author_name
+		author_id:        db.anonymous_author_id
+		created_at:       '2026-12-31 12:00'
+		last_activity_at: '2026-12-31 12:00'
+	}
+	mut stored := s.threads[board_slug] or { []db.Thread{} }
+	stored << created
+	s.threads[board_slug] = stored
+	return created
+}
+
 fn get(path string) http.Response {
-	mut server := new(TestStore{})
+	mut server := new(new_test_store())
 	return server.handle(http.Request{
 		method: .get
 		url:    path
@@ -119,7 +159,8 @@ fn test_board_page() {
 	assert resp.body.contains('/a/')
 	assert resp.body.contains('No threads yet.')
 	assert resp.body.contains('feed-empty')
-	assert resp.body.contains('Posting is not available yet.')
+	assert resp.body.contains('Posting as Anonymous')
+	assert resp.body.contains('name="body"')
 	assert resp.body.contains('All boards')
 	css := get('/style.css')
 	assert css.body.contains('.composer')
@@ -163,10 +204,95 @@ fn test_store_failure_is_an_error_page() {
 	assert resp_board.status_code == 500
 }
 
-fn test_non_get_is_rejected() {
-	mut server := new(TestStore{})
+fn test_create_thread_then_listed_on_board() {
+	mut store := new_test_store()
+	mut server := new(store)
 	resp := server.handle(http.Request{
 		method: .post
+		url:    '/a/'
+		data:   'subject=Hello+Conam&body=First+post+body'
+	})
+	assert resp.status_code == 303
+	assert (resp.header.get(.location) or { '' }) == '/a/'
+
+	page := server.handle(http.Request{
+		method: .get
+		url:    '/a/'
+	})
+	assert page.status_code == 200
+	assert page.body.contains('Hello Conam')
+	assert page.body.contains('First post body')
+	assert page.body.contains('Anonymous - 0000000000')
+	assert !page.body.contains('No threads yet.')
+}
+
+fn test_create_thread_requires_body() {
+	mut store := new_test_store()
+	mut server := new(store)
+	resp := server.handle(http.Request{
+		method: .post
+		url:    '/a/'
+		data:   'subject=No+body&body=++'
+	})
+	assert resp.status_code == 400
+	assert resp.body.contains('Post text is required.')
+}
+
+fn test_create_thread_rejects_subject_over_limit() {
+	mut store := new_test_store()
+	mut server := new(store)
+	resp := server.handle(http.Request{
+		method: .post
+		url:    '/a/'
+		data:   'subject=${'x'.repeat(101)}&body=text'
+	})
+	assert resp.status_code == 400
+	assert resp.body.contains('Subject is too long')
+}
+
+fn test_create_thread_on_donor_board_is_forbidden() {
+	mut store := new_test_store()
+	mut server := new(store)
+	resp := server.handle(http.Request{
+		method: .post
+		url:    '/do/'
+		data:   'body=text'
+	})
+	assert resp.status_code == 403
+	assert resp.body.contains('Only Donors can create threads')
+}
+
+fn test_create_thread_unknown_board_is_not_found() {
+	mut store := new_test_store()
+	mut server := new(store)
+	resp := server.handle(http.Request{
+		method: .post
+		url:    '/nope/'
+		data:   'body=text'
+	})
+	assert resp.status_code == 404
+}
+
+fn test_thread_body_is_escaped() {
+	mut store := new_test_store()
+	mut server := new(store)
+	server.handle(http.Request{
+		method: .post
+		url:    '/a/'
+		data:   'body=%3Cscript%3Ealert(1)%3C%2Fscript%3E'
+	})
+	page := server.handle(http.Request{
+		method: .get
+		url:    '/a/'
+	})
+	assert page.body.contains('&lt;script&gt;')
+	assert !page.body.contains('<script>alert(1)</script>')
+}
+
+fn test_non_get_is_rejected() {
+	mut server := new(new_test_store())
+	resp := server.handle(http.Request{
+		method: .put
 		url:    '/'
 	})
 	assert resp.status_code == 405

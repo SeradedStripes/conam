@@ -1,6 +1,7 @@
 module web
 
 import boards
+import db
 
 const layout_template = $embed_file('html/layout.html').to_string()
 const index_template = $embed_file('html/boards/index.html').to_string()
@@ -49,20 +50,45 @@ fn render_index(list []boards.Board) string {
 	return render_layout('Boards', content)
 }
 
-fn render_board(board boards.Board) string {
+fn render_board(board boards.Board, threads []db.Thread, error_message string, subject string, body string) string {
 	note := if board.donor_only_threads {
 		'Only Donors can create threads on this board. Anyone can participate in existing threads.'
 	} else {
 		''
 	}
 	description := if board.description != board.name { board.description } else { '' }
-	content := render(board_template, {
+	mut content := render(board_template, {
+		'board_slug':        board.slug
 		'board_label':       board.label()
 		'board_name':        board.name
 		'board_description': description
 		'board_note':        note
+		'draft_error':       error_message
+		'draft_subject':     subject
+		'draft_body':        body
 	})
+	content = render_section(content, 'threads', thread_rows(threads))
+	empty_state := if threads.len == 0 {
+		'<div class="feed-empty"><h3>No threads yet.</h3><p>Be the first to start a discussion on ${escape_html(board.label())}.</p></div>'
+	} else {
+		''
+	}
+	content = content.replace('{{empty_state}}', empty_state)
 	return render_layout(board.name, content)
+}
+
+fn thread_rows(threads []db.Thread) []map[string]string {
+	mut rows := []map[string]string{cap: threads.len}
+	for item in threads {
+		rows << {
+			'subject':     item.subject
+			'body':        item.body
+			'author_name': item.author_name
+			'author_id':   item.author_id
+			'created_at':  item.created_at
+		}
+	}
+	return rows
 }
 
 fn render_rules() string {
