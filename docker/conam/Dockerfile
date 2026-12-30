@@ -1,6 +1,6 @@
 FROM alpine:3.25.0
 
-RUN apk add --no-cache ca-certificates curl \
+RUN apk add --no-cache ca-certificates curl libpq \
 	&& mkdir -p /etc/conam /var/lib/conam
 
 COPY dist/conam /usr/local/bin/conam

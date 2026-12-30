@@ -36,6 +36,10 @@ jobs:
         uses: ./.github/actions/setup-v
         with:
           version: 0.5.3
+      - name: Install libpq
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpq-dev
       - name: Verify formatting
         run: v fmt -verify conam/
       - name: Run tests
@@ -50,11 +54,15 @@ jobs:
         uses: ./.github/actions/setup-v
         with:
           version: 0.5.3
+      - name: Install libpq
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpq-dev
       - name: Build Conam
         run: |
           mkdir -p dist
-          v -cc gcc -prod -cflags -static -o dist/conam conam/main.v
-          file dist/conam | grep -q 'statically linked'
+          v -cc gcc -prod -o dist/conam conam/main.v
+          test -x dist/conam
       - name: Upload Conam binary
         uses: actions/upload-artifact@v7
         with:

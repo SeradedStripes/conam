@@ -3,8 +3,38 @@ module web
 import boards
 import net.http
 
+struct TestStore {
+mut:
+	fail bool
+}
+
+fn (s TestStore) boards() ![]boards.Board {
+	if s.fail {
+		return error('store failure')
+	}
+	return boards.initial_boards()
+}
+
+fn (s TestStore) board_by_slug(slug string) !(boards.Board, bool) {
+	if s.fail {
+		return error('store failure')
+	}
+	board := boards.by_slug(slug) or { return boards.Board{}, false }
+	return board, true
+}
+
 fn get(path string) http.Response {
-	mut server := new()
+	mut server := new(TestStore{})
+	return server.handle(http.Request{
+		method: .get
+		url:    path
+	})
+}
+
+fn get_failing(path string) http.Response {
+	mut server := new(TestStore{
+		fail: true
+	})
 	return server.handle(http.Request{
 		method: .get
 		url:    path
@@ -54,8 +84,15 @@ fn test_stylesheet() {
 	assert resp.body.contains('.board-list')
 }
 
+fn test_store_failure_is_an_error_page() {
+	resp := get_failing('/')
+	assert resp.status_code == 500
+	resp_board := get_failing('/a/')
+	assert resp_board.status_code == 500
+}
+
 fn test_non_get_is_rejected() {
-	mut server := new()
+	mut server := new(TestStore{})
 	resp := server.handle(http.Request{
 		method: .post
 		url:    '/'

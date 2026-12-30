@@ -5,11 +5,31 @@ services:
     restart: unless-stopped
     environment:
       CONAM_WEB_ADDR: ":${CONAM_WEB_PORT:-8080}"
-      CONAM_DATABASE_URL: ${CONAM_DATABASE_URL:-}
+      CONAM_DATABASE_URL: postgres://conam:${POSTGRES_PASSWORD:-conam}@postgres:5432/conam
     ports:
       - "${CONAM_HOST_PORT:-8080}:8080"
     volumes:
       - conam-data:/var/lib/conam
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: conam-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: conam
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-conam}
+      POSTGRES_DB: conam
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conam -d conam"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
 volumes:
   conam-data:
+  postgres-data:

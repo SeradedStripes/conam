@@ -1,0 +1,42 @@
+# DB
+
+- The rest of Conam depends only on the `Store` interface in `store.v`.
+- PostgreSQL is the current engine, implemented in `postgres.v` via `db.pg` (libpq).
+- `Client.init()` creates the migration table and applies pending migrations.
+
+## Store contract
+
+- `boards()` returns every board in display order.
+- `board_by_slug(slug)` returns the board plus `found`.
+- Unknown slugs return `found=false` with no error.
+- Failed queries return an error.
+- Callers must not assume PostgreSQL types, SQL dialect, or `$1` parameters.
+
+## Migrations
+
+- SQL files in `migrations/`, embedded into the binary.
+- Add a numbered `.sql` file and register it in `migrations()` in `migrations.v`.
+- Each migration runs in one transaction on one pinned connection.
+- See `migrations/README.md`.
+
+## Replacing the engine
+
+- PostgreSQL is temporary, pending the in-house V-native database.
+- Only `postgres.v`, `migrations/`, and the libpq build dependencies are PostgreSQL-specific.
+- To replace it, write a new client implementing `Store` plus an `init` step.
+- Re-express the migrations for the new engine, keeping versions and names.
+- Swap the constructor call in `main.v`, then drop the libpq dependency.
+- `web`, `dev`, and feature modules should not change.
+
+## Running against PostgreSQL
+
+- Set `CONAM_DATABASE_URL` to a libpq connection string, for example `postgres://conam@127.0.0.1:5432/conam`.
+- With no connection string, `main` uses the in-memory `dev` store instead.
+- Building requires the libpq headers and library (for example `libpq-dev` on Debian/Ubuntu).
+- The binary links libpq dynamically until the in-house engine lands.
+
+```sh
+CONAM_TEST_DATABASE_URL=postgres://conam@127.0.0.1:5432/conam_test v -cc gcc test conam/
+```
+
+- Without `CONAM_TEST_DATABASE_URL`, the live test above is skipped.

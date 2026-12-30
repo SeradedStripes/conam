@@ -9,7 +9,7 @@ build:
 
 build-oci:
   mkdir -p dist
-  v -cc gcc -prod -cflags -static -o dist/conam conam/main.v
+  v -cc gcc -prod -o dist/conam conam/main.v
 
 test:
   v -cc gcc test conam/

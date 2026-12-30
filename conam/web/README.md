@@ -1,6 +1,7 @@
 # Web
 
 - Server-rendered HTML over `net.http`.
+- Board data comes from the `db.Store` interface, never a database driver directly.
 - Templates and CSS are embedded with `$embed_file` (`html/`, `css/`).
 
 ## Files

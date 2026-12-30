@@ -6,6 +6,7 @@ const layout_template = $embed_file('html/layout.html').to_string()
 const index_template = $embed_file('html/boards/index.html').to_string()
 const board_template = $embed_file('html/boards/board.html').to_string()
 const not_found_template = $embed_file('html/errors/not_found.html').to_string()
+const error_template = $embed_file('html/errors/error.html').to_string()
 const stylesheet = $embed_file('css/style.css').to_string()
 
 fn render(template string, values map[string]string) string {
@@ -90,6 +91,10 @@ fn render_board(board boards.Board) string {
 
 fn render_not_found() string {
 	return render_layout('Not found', not_found_template)
+}
+
+fn render_error() string {
+	return render_layout('Error', error_template)
 }
 
 fn board_rows(list []boards.Board) []map[string]string {

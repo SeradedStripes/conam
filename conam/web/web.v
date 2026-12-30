@@ -1,19 +1,24 @@
 module web
 
-import boards
+import db
 import net.http
 import time
 
 pub const version = '0.0.1'
 
-pub struct Server {}
-
-pub fn new() Server {
-	return Server{}
+pub struct Server {
+mut:
+	store db.Store
 }
 
-pub fn run(addr string) {
-	mut handler := new()
+pub fn new(store db.Store) Server {
+	return Server{
+		store: store
+	}
+}
+
+pub fn run(addr string, store db.Store) {
+	mut handler := new(store)
 	mut server := http.Server{}
 	server.addr = addr
 	server.handler = handler
@@ -52,7 +57,10 @@ fn (mut s Server) route(req http.Request, path string) http.Response {
 			if slug == '' || trimmed != slug {
 				return not_found()
 			}
-			board := boards.by_slug(slug) or { return not_found() }
+			board, found := s.store.board_by_slug(slug) or { return internal_error() }
+			if !found {
+				return not_found()
+			}
 			if path == '/${slug}' {
 				return redirect('/${slug}/')
 			}
@@ -62,7 +70,8 @@ fn (mut s Server) route(req http.Request, path string) http.Response {
 }
 
 fn (mut s Server) index() http.Response {
-	return html_response(.ok, render_index(boards.initial_boards()))
+	list := s.store.boards() or { return internal_error() }
+	return html_response(.ok, render_index(list))
 }
 
 fn stylesheet_response() http.Response {
@@ -95,4 +104,8 @@ fn redirect(location string) http.Response {
 
 fn not_found() http.Response {
 	return html_response(.not_found, render_not_found())
+}
+
+fn internal_error() http.Response {
+	return html_response(.internal_server_error, render_error())
 }
