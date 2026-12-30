@@ -302,6 +302,14 @@ We aim to maintain a small set of platform rules.
 
 1. Do not post anything illegal.
 2. Ensure you meet the applicable age requirements for the content you access, including any required parental permission where legally applicable.
+3. Do not post private personal information about other people, or link an anonymous identity to a real identity, without their consent.
+4. Do not evade bans or other enforcement actions.
+5. Do not impersonate staff or fake verification.
+6. Stay on topic for the board, except on /b/.
+
+Community guidelines are recommended for the wellbeing of the community rather than enforced as rules.
+The guidelines discourage spam, flooding and raids, advertising and self-promotion where possible, and repeatedly posting copyrighted material you have no right to share.
+Violating them alone is not grounds for a ban or other moderation action.
 
 Moderation is primarily human and report-driven.
 
