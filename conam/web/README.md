@@ -1,0 +1,22 @@
+# Web
+
+- Server-rendered HTML over `net.http`.
+- Templates and CSS are embedded with `$embed_file` (`html/`, `css/`).
+
+## Files
+
+- `web.v` - server, routing, shared responses.
+- `assets.v` - templates, rendering, escaping.
+
+## Routes
+
+- Boards: `GET /`, `GET /<slug>/` for each board slug (for example `/a/`, `/cal/`).
+- `GET /<slug>` redirects to `/<slug>/`.
+- Assets: `GET /style.css`.
+- Anything else returns the not-found page.
+
+## Templates
+
+- `{{placeholders}}` are HTML-escaped.
+- `{{#name}}...{{/name}}` repeats per item.
+- Listen address: `web_addr` or `CONAM_WEB_ADDR` (default `:8080`).

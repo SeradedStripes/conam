@@ -1,0 +1,15 @@
+services:
+  conam:
+    image: ${CONAM_IMAGE:-ghcr.io/seradedstripes/conam:latest}
+    container_name: conam
+    restart: unless-stopped
+    environment:
+      CONAM_WEB_ADDR: ":${CONAM_WEB_PORT:-8080}"
+      CONAM_DATABASE_URL: ${CONAM_DATABASE_URL:-}
+    ports:
+      - "${CONAM_HOST_PORT:-8080}:8080"
+    volumes:
+      - conam-data:/var/lib/conam
+
+volumes:
+  conam-data:

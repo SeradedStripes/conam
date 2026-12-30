@@ -1,0 +1,80 @@
+module web
+
+import boards
+import net.http
+
+fn get(path string) http.Response {
+	mut server := new()
+	return server.handle(http.Request{
+		method: .get
+		url:    path
+	})
+}
+
+fn test_index_lists_boards() {
+	resp := get('/')
+	assert resp.status_code == 200
+	assert resp.body.contains('/a/')
+	assert resp.body.contains('/cal/')
+	assert resp.body.contains('Anime &amp; Manga')
+}
+
+fn test_board_page() {
+	resp := get('/a/')
+	assert resp.status_code == 200
+	assert resp.body.contains('/a/')
+	assert resp.body.contains('No threads yet.')
+}
+
+fn test_donor_board_note() {
+	resp := get('/do/')
+	assert resp.status_code == 200
+	assert resp.body.contains('Only Donors can create threads')
+}
+
+fn test_board_without_trailing_slash_redirects() {
+	resp := get('/v')
+	assert resp.status_code == 303
+	assert (resp.header.get(.location) or { '' }) == '/v/'
+}
+
+fn test_unknown_board_is_not_found() {
+	resp := get('/nope/')
+	assert resp.status_code == 404
+}
+
+fn test_unknown_path_is_not_found() {
+	resp := get('/foo/bar')
+	assert resp.status_code == 404
+}
+
+fn test_stylesheet() {
+	resp := get('/style.css')
+	assert resp.status_code == 200
+	assert resp.body.contains('.board-list')
+}
+
+fn test_non_get_is_rejected() {
+	mut server := new()
+	resp := server.handle(http.Request{
+		method: .post
+		url:    '/'
+	})
+	assert resp.status_code == 405
+}
+
+fn test_escape_html() {
+	assert escape_html('<script>alert("x")</script>') == '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;'
+	assert escape_html('a & b') == 'a &amp; b'
+	assert escape_html("it's") == 'it&#39;s'
+}
+
+fn test_render_index_escapes_board_names() {
+	content := render_index([boards.Board{
+		slug:        'x'
+		name:        '<b>bad</b>'
+		description: 'd'
+	}])
+	assert content.contains('&lt;b&gt;bad&lt;/b&gt;')
+	assert !content.contains('<b>bad</b>')
+}

@@ -1,5 +1,16 @@
 module main
 
+import config
+import web
+
 fn main() {
-	println('Hello World!')
+	run() or {
+		eprintln('conam: ${err}')
+		exit(1)
+	}
+}
+
+fn run() ! {
+	cfg := config.load()!
+	web.run(cfg.web_addr)
 }
