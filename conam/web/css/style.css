@@ -182,6 +182,143 @@ a:hover {
 .faq-list .faq-answer p {
 	margin: 0;
 }
+.board-description:empty {
+	display: none;
+}
+.board-back {
+	margin: 0 auto 0.5rem;
+	font-weight: 700;
+}
+.feed {
+	display: grid;
+	gap: 0.75rem;
+	margin: 0 auto;
+}
+.board-header-box {
+	margin-bottom: 0;
+}
+.composer {
+	display: flex;
+	gap: 0.75rem;
+	margin: 0;
+	padding: 0.75rem;
+	background: var(--box-bg);
+	border: 1px solid var(--accent-dark);
+}
+.avatar {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.5rem;
+	height: 2.5rem;
+	border-radius: 50%;
+	background: var(--accent);
+	color: #ffffff;
+	font-weight: 700;
+}
+.composer-main {
+	flex: 1;
+	min-width: 0;
+}
+.composer textarea {
+	width: 100%;
+	box-sizing: border-box;
+	border: none;
+	resize: vertical;
+	font: inherit;
+	font-size: 15px;
+	line-height: 1.5;
+	padding: 0.25rem 0;
+	background: transparent;
+	color: var(--ink);
+}
+.composer textarea:focus {
+	outline: none;
+}
+.composer-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	padding-top: 0.5rem;
+	border-top: 1px solid #f0d5de;
+}
+.composer-note {
+	color: var(--muted);
+}
+.composer button {
+	border: none;
+	background: var(--accent-dark);
+	color: #ffffff;
+	font-weight: 700;
+	padding: 0.4rem 1.1rem;
+	cursor: pointer;
+}
+.composer button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.feed-empty {
+	padding: 2rem 1rem;
+	text-align: center;
+	background: var(--box-bg);
+	border: 1px solid #e8c9d4;
+}
+.feed-empty h3 {
+	margin: 0 0 0.35rem;
+	font-size: 1.25rem;
+}
+.feed-empty p {
+	margin: 0;
+	color: var(--muted);
+}
+.thread-card {
+	background: var(--box-bg);
+	border: 1px solid var(--accent-dark);
+	padding: 0.75rem;
+	display: grid;
+	gap: 0.75rem;
+}
+.post {
+	display: flex;
+	gap: 0.6rem;
+	align-items: flex-start;
+}
+.post-main {
+	flex: 1;
+	min-width: 0;
+}
+.post-head {
+	color: var(--muted);
+}
+.post-author {
+	color: var(--ink);
+	font-weight: 700;
+}
+.post-subject {
+	color: var(--accent-dark);
+	font-weight: 700;
+}
+.post-body {
+	margin: 0.25rem 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.post-actions {
+	display: flex;
+	gap: 1.5rem;
+	color: var(--muted);
+}
+.post-action:hover {
+	color: var(--accent);
+}
+.reply {
+	margin-left: 3.1rem;
+	padding: 0.5rem 0.75rem;
+	background: #fdf0f3;
+	border-left: 2px solid #e8c9d4;
+}
 .empty {
 	color: var(--muted);
 }

@@ -81,7 +81,8 @@ fn test_rules_page() {
 	assert resp.body.contains('Do not evade bans')
 	assert resp.body.contains('Stay on topic')
 	assert resp.body.contains('Community Guidelines (Recommended)')
-	assert resp.body.contains('recommendations, not rules')
+	assert resp.body.contains('recommendations, not enforceable rules')
+	assert resp.body.contains('not grounds for a ban')
 	assert resp.body.contains('Please avoid spam, flooding and raids')
 	css := get('/style.css')
 	assert css.body.contains('.rules-list')
@@ -117,6 +118,14 @@ fn test_board_page() {
 	assert resp.status_code == 200
 	assert resp.body.contains('/a/')
 	assert resp.body.contains('No threads yet.')
+	assert resp.body.contains('feed-empty')
+	assert resp.body.contains('Posting is not available yet.')
+	assert resp.body.contains('All boards')
+	css := get('/style.css')
+	assert css.body.contains('.composer')
+	assert css.body.contains('.thread-card')
+	assert css.body.contains('.post-actions')
+	assert css.body.contains('.reply')
 }
 
 fn test_donor_board_note() {

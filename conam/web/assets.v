@@ -55,10 +55,11 @@ fn render_board(board boards.Board) string {
 	} else {
 		''
 	}
+	description := if board.description != board.name { board.description } else { '' }
 	content := render(board_template, {
 		'board_label':       board.label()
 		'board_name':        board.name
-		'board_description': board.description
+		'board_description': description
 		'board_note':        note
 	})
 	return render_layout(board.name, content)

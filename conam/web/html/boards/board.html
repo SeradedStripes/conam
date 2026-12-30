@@ -1,9 +1,24 @@
-<section class="box">
-	<h2 class="box-header">{{board_label}} - {{board_name}}</h2>
-	<div class="box-body">
-		<p class="board-description">{{board_description}}</p>
-		<p class="board-note">{{board_note}}</p>
-		<p class="empty">No threads yet.</p>
-		<p><a href="/">All boards</a></p>
+<p class="board-back"><a href="/">&lsaquo; All boards</a></p>
+<div class="feed">
+	<section class="box board-header-box">
+		<h2 class="box-header">{{board_label}} - {{board_name}}</h2>
+		<div class="box-body">
+			<p class="board-description">{{board_description}}</p>
+			<p class="board-note">{{board_note}}</p>
+		</div>
+	</section>
+	<form class="composer" method="post" action="">
+		<div class="avatar" aria-hidden="true">?</div>
+		<div class="composer-main">
+			<textarea rows="3" disabled placeholder="Start a new thread on {{board_label}}"></textarea>
+			<div class="composer-actions">
+				<span class="composer-note">Posting is not available yet.</span>
+				<button type="submit" disabled>Post</button>
+			</div>
+		</div>
+	</form>
+	<div class="feed-empty">
+		<h3>No threads yet.</h3>
+		<p>Be the first to start a discussion on {{board_label}}.</p>
 	</div>
-</section>
+</div>
