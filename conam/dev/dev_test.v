@@ -19,6 +19,32 @@ fn test_create_and_list_threads_newest_first() {
 	assert other.len == 0
 }
 
+fn test_replies_order_bump_and_count() {
+	mut store := new_store()
+	first := store.create_thread('a', 'first thread', 'op one')!
+	second := store.create_thread('a', 'second thread', 'op two')!
+	assert store.threads('a')![0].uid == second.uid
+
+	store.create_reply(first.uid, '', 'reply one')!
+	store.create_reply(first.uid, '', 'reply two')!
+
+	list := store.replies(first.uid)!
+	assert list.len == 2
+	assert list[0].body == 'reply one'
+	assert list[1].body == 'reply two'
+
+	bumped := store.threads('a')!
+	assert bumped[0].uid == first.uid
+	assert bumped[0].reply_count == 2
+
+	thread, found := store.thread_by_uid(first.uid)!
+	assert found
+	assert thread.reply_count == 2
+
+	_, missing := store.thread_by_uid('nope')!
+	assert !missing
+}
+
 fn test_threads_prune_to_board_limit() {
 	mut store := new_store()
 	for i in 0 .. db.max_threads_per_board + 5 {

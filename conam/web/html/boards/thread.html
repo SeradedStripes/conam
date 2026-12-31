@@ -1,0 +1,28 @@
+<p class="board-back"><a href="/{{board_slug}}/">&lsaquo; Back to {{board_label}}</a></p>
+<div class="feed">
+	<article class="thread-card" id="post-{{thread_uid}}">
+		<div class="post">
+			<div class="avatar" aria-hidden="true">?</div>
+			<div class="post-main">
+				<p class="post-head"><span class="post-author">{{author_name}} - {{author_id}}</span> <span class="post-subject">{{subject}}</span> <a class="post-ref" href="#post-{{thread_uid}}">&gt;&gt;{{thread_short}}</a> <time>{{created_at}}</time></p>
+				<p class="post-body">{{body}}</p>
+				<div class="post-actions"><span class="post-action">{{reply_label}}</span> <a class="reply-button" href="#reply-box">Reply</a></div>
+			</div>
+		</div>
+	</article>
+	<form class="composer" id="reply-box" method="post" action="/{{board_slug}}/{{thread_uid}}/">
+		<div class="avatar" aria-hidden="true">?</div>
+		<div class="composer-main">
+			<input type="hidden" name="reply_to" value="{{draft_reply_to}}">
+			{{reply_target_html}}
+			<textarea rows="3" name="body" maxlength="4100" placeholder="Post a reply">{{draft_body}}</textarea>
+			<p class="composer-error">{{draft_error}}</p>
+			<div class="composer-actions">
+				<span class="composer-note">Posting as Anonymous - 0000000000</span>
+				<button type="submit">Reply</button>
+			</div>
+		</div>
+	</form>
+	<div class="replies">
+{{replies_html}}	</div>
+</div>

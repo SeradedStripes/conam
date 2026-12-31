@@ -19,12 +19,13 @@
 			</div>
 		</div>
 	</form>
-{{#threads}}<article class="thread-card">
+{{#threads}}<article class="thread-card" id="thread-{{thread_uid}}">
 		<div class="post">
 			<div class="avatar" aria-hidden="true">?</div>
 			<div class="post-main">
-				<p class="post-head"><span class="post-author">{{author_name}} - {{author_id}}</span> <span class="post-subject">{{subject}}</span> <time>{{created_at}}</time></p>
+				<p class="post-head"><span class="post-author">{{author_name}} - {{author_id}}</span> <span class="post-subject">{{subject}}</span> <a class="post-ref" href="/{{board_slug}}/{{thread_uid}}/#post-{{thread_uid}}">&gt;&gt;{{post_short}}</a> <time>{{created_at}}</time></p>
 				<p class="post-body">{{body}}</p>
+				<div class="post-actions"><a class="thread-button" href="/{{board_slug}}/{{thread_uid}}/">View Thread</a> <span class="post-action">{{reply_label}}</span></div>
 			</div>
 		</div>
 	</article>

@@ -6,6 +6,8 @@ import db
 const layout_template = $embed_file('html/layout.html').to_string()
 const index_template = $embed_file('html/boards/index.html').to_string()
 const board_template = $embed_file('html/boards/board.html').to_string()
+const thread_template = $embed_file('html/boards/thread.html').to_string()
+const reply_template = $embed_file('html/boards/reply.html').to_string()
 const rules_template = $embed_file('html/boards/rules.html').to_string()
 const faq_template = $embed_file('html/boards/faq.html').to_string()
 const not_found_template = $embed_file('html/errors/not_found.html').to_string()
@@ -81,14 +83,143 @@ fn thread_rows(threads []db.Thread) []map[string]string {
 	mut rows := []map[string]string{cap: threads.len}
 	for item in threads {
 		rows << {
+			'board_slug':  item.board_slug
+			'thread_uid':  item.uid
 			'subject':     item.subject
 			'body':        item.body
 			'author_name': item.author_name
 			'author_id':   item.author_id
 			'created_at':  item.created_at
+			'post_short':  short_ref(item.uid)
+			'reply_label': reply_label(item.reply_count)
 		}
 	}
 	return rows
+}
+
+fn reply_values(board boards.Board, item db.Thread, reply db.Post, depth int) map[string]string {
+	// A stored empty target means the opening post, so link to its anchor.
+	target_uid := if reply.reply_to_uid == '' { item.uid } else { reply.reply_to_uid }
+	// Cap the visual nesting depth so long chains stay on screen.
+	display_depth := if depth > 4 { 4 } else { depth }
+	return {
+		'board_slug':       board.slug
+		'thread_uid':       item.uid
+		'post_uid':         reply.uid
+		'post_short':       short_ref(reply.uid)
+		'reply_body':       reply.body
+		'reply_author':     reply.author_name
+		'reply_author_id':  reply.author_id
+		'reply_created_at': reply.created_at
+		'reply_to_uid':     target_uid
+		'reply_to_short':   short_ref(target_uid)
+		'reply_depth':      '${display_depth}'
+	}
+}
+
+fn reply_parent_uid(reply db.Post, thread_uid string, known map[string]bool) string {
+	if reply.reply_to_uid == '' || reply.reply_to_uid == thread_uid {
+		return thread_uid
+	}
+	if known[reply.reply_to_uid] or { false } {
+		return reply.reply_to_uid
+	}
+	return thread_uid
+}
+
+fn short_ref(uid string) string {
+	return if uid.len > 8 { uid[..8] } else { uid }
+}
+
+fn reply_label(count int) string {
+	return if count == 1 { '1 reply' } else { '${count} replies' }
+}
+
+fn render_thread(board boards.Board, item db.Thread, replies []db.Post, error_message string, draft_body string, reply_to_uid string) string {
+	mut content := render(thread_template, {
+		'board_slug':     board.slug
+		'board_label':    board.label()
+		'thread_uid':     item.uid
+		'thread_short':   short_ref(item.uid)
+		'subject':        item.subject
+		'body':           item.body
+		'author_name':    item.author_name
+		'author_id':      item.author_id
+		'created_at':     item.created_at
+		'reply_label':    reply_label(item.reply_count)
+		'draft_error':    error_message
+		'draft_body':     draft_body
+		'draft_reply_to': reply_to_uid
+	})
+	target_html := if reply_to_uid != '' {
+		'<p class="reply-target">Replying to &gt;&gt;${escape_html(short_ref(reply_to_uid))} <a href="/${board.slug}/${item.uid}/#reply-box">(clear)</a></p>'
+	} else {
+		''
+	}
+	content = content.replace('{{reply_target_html}}', target_html)
+	content = content.replace('{{replies_html}}', replies_html(board, item, replies))
+	return render_layout(board.name, content)
+}
+
+// replies_html nests each answer inside the post it answers.
+fn replies_html(board boards.Board, item db.Thread, replies []db.Post) string {
+	mut known := map[string]bool{}
+	for reply in replies {
+		known[reply.uid] = true
+	}
+	mut children := map[string][]db.Post{}
+	for reply in replies {
+		parent_uid := reply_parent_uid(reply, item.uid, known)
+		mut siblings := children[parent_uid] or { []db.Post{} }
+		siblings << reply
+		children[parent_uid] = siblings
+	}
+	mut out := nested_replies_html(board, item, children, item.uid, 1, []string{})
+	// Keep any reply whose parent chain never reaches the opening post.
+	for reply in replies {
+		if !out.contains('id="post-${reply.uid}"') {
+			out += nested_reply_html(board, item, children, reply, 1, [reply.uid])
+		}
+	}
+	return out
+}
+
+fn nested_replies_html(board boards.Board, item db.Thread, children map[string][]db.Post, parent_uid string, depth int, ancestors []string) string {
+	mut out := ''
+	for child in children[parent_uid] or { []db.Post{} } {
+		if child.uid in ancestors {
+			continue
+		}
+		mut next_ancestors := ancestors.clone()
+		next_ancestors << child.uid
+		out += nested_reply_html(board, item, children, child, depth, next_ancestors)
+	}
+	return out
+}
+
+fn nested_reply_html(board boards.Board, item db.Thread, children map[string][]db.Post, reply db.Post, depth int, ancestors []string) string {
+	children_html := nested_replies_html(board, item, children, reply.uid, depth + 1, ancestors)
+	mut wrapped := ''
+	if children_html != '' {
+		// Start nested replies hidden so threads stay scannable.
+		count := descendant_count(children, reply.uid, ancestors)
+		wrapped = '<details class="reply-children"><summary><span class="collapse-hide">Hide replies</span><span class="collapse-show">Show replies (${count})</span></summary><div class="reply-list">${children_html}</div></details>\n'
+	}
+	mut html := render(reply_template, reply_values(board, item, reply, depth))
+	return html.replace('{{children_html}}', wrapped)
+}
+
+fn descendant_count(children map[string][]db.Post, parent_uid string, ancestors []string) int {
+	mut count := 0
+	for child in children[parent_uid] or { []db.Post{} } {
+		if child.uid in ancestors {
+			continue
+		}
+		mut next_ancestors := ancestors.clone()
+		next_ancestors << child.uid
+		count += 1 + descendant_count(children, child.uid, next_ancestors)
+	}
+	return count
 }
 
 fn render_rules() string {

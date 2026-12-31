@@ -1,0 +1,10 @@
+<article class="reply reply-depth-{{reply_depth}}" id="post-{{post_uid}}">
+			<div class="post">
+				<div class="avatar" aria-hidden="true">?</div>
+				<div class="post-main">
+					<p class="post-head"><span class="post-author">{{reply_author}} - {{reply_author_id}}</span> <a class="post-ref" href="#post-{{post_uid}}">&gt;&gt;{{post_short}}</a> <a class="reply-to" href="#post-{{reply_to_uid}}">&gt;&gt;{{reply_to_short}}</a> <time>{{reply_created_at}}</time></p>
+					<p class="post-body">{{reply_body}}</p>
+					<div class="post-actions"><a class="reply-button" href="/{{board_slug}}/{{thread_uid}}/?reply_to={{post_uid}}#reply-box">Reply</a></div>
+				</div>
+			</div>
+{{children_html}}		</article>

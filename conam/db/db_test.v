@@ -96,4 +96,23 @@ fn test_postgres_live() {
 	assert thread_list.len > 0
 	assert thread_list[0].uid == created.uid
 	assert thread_list[0].subject == subject
+	assert thread_list[0].reply_count == 0
+
+	// A reply is stored, listed oldest-first, and bumps the count.
+	reply := client.create_reply(created.uid, '', 'live reply body')!
+	assert reply.thread_uid == created.uid
+	reply_list := client.replies(created.uid)!
+	assert reply_list.len == 1
+	assert reply_list[0].uid == reply.uid
+
+	targeted := client.create_reply(created.uid, reply.uid, 'targeted reply body')!
+	assert targeted.reply_to_uid == reply.uid
+	assert client.replies(created.uid)!.len == 2
+
+	fetched, thread_found := client.thread_by_uid(created.uid)!
+	assert thread_found
+	assert fetched.reply_count == 2
+
+	_, thread_missing := client.thread_by_uid('nope-not-a-thread')!
+	assert !thread_missing
 }

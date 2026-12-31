@@ -18,4 +18,12 @@ mut:
 	// create_thread stores a new anonymous thread and returns it.
 	// Boards keep at most max_threads_per_board active threads.
 	create_thread(board_slug string, subject string, body string) !Thread
+	// thread_by_uid returns the thread plus found.
+	// found is false when the uid is unknown.
+	thread_by_uid(uid string) !(Thread, bool)
+	// replies returns a thread's replies, oldest first.
+	replies(thread_uid string) ![]Post
+	// create_reply stores a new anonymous reply and bumps the thread.
+	// A reply_to_uid of '' (or the thread uid) targets the opening post.
+	create_reply(thread_uid string, reply_to_uid string, body string) !Post
 }

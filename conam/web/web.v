@@ -3,6 +3,7 @@ module web
 import boards
 import db
 import net.http
+import net.urllib
 
 pub struct Server {
 mut:
@@ -33,7 +34,14 @@ const max_body_length = 4000
 
 fn (mut s Server) route(req http.Request, path string) http.Response {
 	if req.method == .post {
-		return s.create_thread_route(req, path)
+		parts := path_parts(path)
+		if parts.len == 1 {
+			return s.create_thread(req, parts[0])
+		}
+		if parts.len == 2 {
+			return s.create_reply(req, parts[0], parts[1])
+		}
+		return not_found()
 	}
 	if req.method != .get {
 		return text_response(.method_not_allowed, 'method not allowed')
@@ -58,30 +66,47 @@ fn (mut s Server) route(req http.Request, path string) http.Response {
 			return html_response(.ok, render_faq())
 		}
 		else {
-			slug, valid := slug_from_path(path)
-			if !valid {
+			parts := path_parts(path)
+			if parts.len == 0 || parts.len > 2 {
 				return not_found()
 			}
+			slug := parts[0]
 			board, found := s.store.board_by_slug(slug) or { return internal_error() }
 			if !found {
 				return not_found()
 			}
-			if path == '/${slug}' {
-				return redirect('/${slug}/')
+			if parts.len == 1 {
+				if path == '/${slug}' {
+					return redirect('/${slug}/')
+				}
+				return s.board_page(board, .ok, '', '', '')
 			}
-			return s.board_page(board, .ok, '', '', '')
+			thread_uid := parts[1]
+			op, thread_found := s.store.thread_by_uid(thread_uid) or { return internal_error() }
+			if !thread_found || op.board_slug != slug {
+				return not_found()
+			}
+			if path == '/${slug}/${thread_uid}' {
+				return redirect('/${slug}/${thread_uid}/${query_suffix(req)}')
+			}
+			return s.thread_page(board, op, .ok, '', '', query_param(req, 'reply_to'))
 		}
 	}
 }
 
-// slug_from_path extracts a single path segment such as `a` from `/a/`.
-fn slug_from_path(path string) (string, bool) {
+// path_parts splits `/a/<uid>/` into `['a', '<uid>']`.
+fn path_parts(path string) []string {
 	trimmed := path.trim('/')
-	slug := trimmed.all_before('/')
-	if slug == '' || trimmed != slug {
-		return '', false
+	if trimmed == '' {
+		return []
 	}
-	return slug, true
+	return trimmed.split('/')
+}
+
+fn (mut s Server) thread_page(board boards.Board, op db.Thread, status http.Status, error_message string, draft_body string, reply_to_raw string) http.Response {
+	replies := s.store.replies(op.uid) or { return internal_error() }
+	target := resolve_reply_target(op, replies, reply_to_raw)
+	return html_response(status, render_thread(board, op, replies, error_message, draft_body, target))
 }
 
 fn (mut s Server) board_page(board boards.Board, status http.Status, error_message string, subject string, body string) http.Response {
@@ -89,11 +114,69 @@ fn (mut s Server) board_page(board boards.Board, status http.Status, error_messa
 	return html_response(status, render_board(board, threads, error_message, subject, body))
 }
 
-fn (mut s Server) create_thread_route(req http.Request, path string) http.Response {
-	slug, valid := slug_from_path(path)
-	if !valid {
+fn query_string(req http.Request) string {
+	idx := req.url.index('?') or { return '' }
+	return req.url[idx + 1..]
+}
+
+fn query_param(req http.Request, name string) string {
+	query := query_string(req)
+	if query == '' {
+		return ''
+	}
+	mut values := urllib.parse_query(query) or { return '' }
+	return values.get(name) or { '' }
+}
+
+fn query_suffix(req http.Request) string {
+	query := query_string(req)
+	return if query == '' { '' } else { '?${query}' }
+}
+
+// resolve_reply_target normalizes a reply target against a thread's replies.
+// The thread uid and unknown uids both resolve to the opening post ('').
+fn resolve_reply_target(item db.Thread, replies []db.Post, raw string) string {
+	if raw == '' || raw == item.uid {
+		return ''
+	}
+	for reply in replies {
+		if reply.uid == raw {
+			return raw
+		}
+	}
+	return ''
+}
+
+fn (mut s Server) create_reply(req http.Request, slug string, thread_uid string) http.Response {
+	board, found := s.store.board_by_slug(slug) or { return internal_error() }
+	if !found {
 		return not_found()
 	}
+	op, thread_found := s.store.thread_by_uid(thread_uid) or { return internal_error() }
+	if !thread_found || op.board_slug != slug {
+		return not_found()
+	}
+	form := http.parse_form(req.data)
+	body := (form['body'] or { '' }).trim_space()
+	raw_target := (form['reply_to'] or { '' }).trim_space()
+	replies := s.store.replies(thread_uid) or { return internal_error() }
+	target := resolve_reply_target(op, replies, raw_target)
+	mut message := ''
+	if raw_target != '' && raw_target != thread_uid && target == '' {
+		message = 'That reply no longer exists.'
+	} else if body == '' {
+		message = 'Reply text is required.'
+	} else if body.runes().len > max_body_length {
+		message = 'Reply text is too long (max ${max_body_length} characters).'
+	}
+	if message != '' {
+		return s.thread_page(board, op, .bad_request, message, body, raw_target)
+	}
+	created := s.store.create_reply(thread_uid, target, body) or { return internal_error() }
+	return redirect('/${slug}/${thread_uid}/#post-${created.uid}')
+}
+
+fn (mut s Server) create_thread(req http.Request, slug string) http.Response {
 	board, found := s.store.board_by_slug(slug) or { return internal_error() }
 	if !found {
 		return not_found()

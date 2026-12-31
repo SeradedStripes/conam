@@ -23,6 +23,16 @@ fn migrations() []Migration {
 			name:    'threads'
 			source:  $embed_file('migrations/0002_threads.sql').to_string()
 		},
+		Migration{
+			version: 3
+			name:    'posts'
+			source:  $embed_file('migrations/0003_posts.sql').to_string()
+		},
+		Migration{
+			version: 4
+			name:    'post_parents'
+			source:  $embed_file('migrations/0004_post_parents.sql').to_string()
+		},
 	]
 }
 

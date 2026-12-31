@@ -1,0 +1,1 @@
+ALTER TABLE posts ADD COLUMN reply_to_uid TEXT REFERENCES posts(uid) ON DELETE SET NULL;

@@ -10,6 +10,10 @@
 - `board_by_slug(slug)` returns the board plus `found`.
 - `threads(board_slug)` returns a board's threads, most recent activity first.
 - `create_thread(board_slug, subject, body)` stores a new anonymous thread.
+- `thread_by_uid(uid)` returns the thread plus `found`.
+- `replies(thread_uid)` returns a thread's replies, oldest first.
+- `create_reply(thread_uid, reply_to_uid, body)` stores a reply and bumps the thread.
+- A `reply_to_uid` of `''` (or the thread uid) targets the opening post.
 - Boards keep at most 120 active threads, pruning the least recently active.
 - Thread timestamps are display-ready `YYYY-MM-DD HH:MM` strings in UTC.
 - Unknown slugs return `found=false` with no error.
