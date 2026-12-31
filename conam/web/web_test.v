@@ -6,15 +6,23 @@ import net.http
 
 struct TestStore {
 mut:
-	fail    bool
-	threads map[string][]db.Thread
-	posts   map[string][]db.Post
+	fail            bool
+	threads         map[string][]db.Thread
+	posts           map[string][]db.Post
+	accounts        map[string]db.Account
+	aliases         map[string][]db.Alias
+	sessions        map[string]string
+	used_author_ids []string
 }
 
 fn new_test_store() TestStore {
 	return TestStore{
-		threads: map[string][]db.Thread{}
-		posts:   map[string][]db.Post{}
+		threads:         map[string][]db.Thread{}
+		posts:           map[string][]db.Post{}
+		accounts:        map[string]db.Account{}
+		aliases:         map[string][]db.Alias{}
+		sessions:        map[string]string{}
+		used_author_ids: []string{}
 	}
 }
 
@@ -47,7 +55,7 @@ fn (s TestStore) threads(board_slug string) ![]db.Thread {
 	return list
 }
 
-fn (mut s TestStore) create_thread(board_slug string, subject string, body string) !db.Thread {
+fn (mut s TestStore) create_thread(board_slug string, subject string, body string, author_name string, author_id string) !db.Thread {
 	if s.fail {
 		return error('store failure')
 	}
@@ -56,8 +64,8 @@ fn (mut s TestStore) create_thread(board_slug string, subject string, body strin
 		board_slug:       board_slug
 		subject:          subject
 		body:             body
-		author_name:      db.anonymous_author_name
-		author_id:        db.anonymous_author_id
+		author_name:      author_name
+		author_id:        author_id
 		created_at:       '2026-12-31 12:00'
 		last_activity_at: '2026-12-31 12:00'
 	}
@@ -90,7 +98,7 @@ fn (s TestStore) replies(thread_uid string) ![]db.Post {
 	return s.posts[thread_uid] or { []db.Post{} }
 }
 
-fn (mut s TestStore) create_reply(thread_uid string, reply_to_uid string, body string) !db.Post {
+fn (mut s TestStore) create_reply(thread_uid string, reply_to_uid string, body string, author_name string, author_id string) !db.Post {
 	if s.fail {
 		return error('store failure')
 	}
@@ -99,8 +107,8 @@ fn (mut s TestStore) create_reply(thread_uid string, reply_to_uid string, body s
 		thread_uid:   thread_uid
 		reply_to_uid: if reply_to_uid == thread_uid { '' } else { reply_to_uid }
 		body:         body
-		author_name:  db.anonymous_author_name
-		author_id:    db.anonymous_author_id
+		author_name:  author_name
+		author_id:    author_id
 		created_at:   '2026-12-31 12:05'
 	}
 	mut stored := s.posts[thread_uid] or { []db.Post{} }
@@ -128,6 +136,149 @@ fn (mut s TestStore) create_reply(thread_uid string, reply_to_uid string, body s
 	return post
 }
 
+fn (mut s TestStore) create_account(password_hash string, alias string) !db.Account {
+	if s.fail {
+		return error('store failure')
+	}
+	mut author_id := db.new_author_id()!
+	for _ in 0 .. 100 {
+		if !s.author_id_used(author_id) {
+			break
+		}
+		author_id = db.new_author_id()!
+	}
+	if s.author_id_used(author_id) {
+		return error('store failure')
+	}
+	uid := 'test-account-${s.accounts.len}'
+	account := db.Account{
+		uid:           uid
+		password_hash: password_hash
+		current_alias: alias
+		author_id:     author_id
+		created_at:    '2026-12-31 12:00'
+	}
+	s.accounts[uid] = account
+	if alias != '' {
+		s.aliases[uid] = [
+			db.Alias{
+				uid:         'alias-${alias.to_lower()}'
+				account_uid: uid
+				name:        alias
+				created_at:  '2026-12-31 12:00'
+			},
+		]
+	} else {
+		s.aliases[uid] = []db.Alias{}
+	}
+	return account
+}
+
+fn (s TestStore) account_by_login(login string) !(db.Account, bool) {
+	if s.fail {
+		return error('store failure')
+	}
+	if login == '' {
+		return db.Account{}, false
+	}
+	for _, account in s.accounts {
+		if account.author_id == login {
+			return account, true
+		}
+	}
+	for _, list in s.aliases {
+		for alias in list {
+			if alias.name.to_lower() == login.to_lower() {
+				return s.accounts[alias.account_uid], true
+			}
+		}
+	}
+	return db.Account{}, false
+}
+
+fn (mut s TestStore) rename_alias(account_uid string, alias string) ! {
+	if s.fail {
+		return error('store failure')
+	}
+	if alias != '' {
+		s.aliases[account_uid] = [
+			db.Alias{
+				uid:         'alias-${alias.to_lower()}'
+				account_uid: account_uid
+				name:        alias
+				created_at:  '2026-12-31 12:00'
+			},
+		]
+	} else {
+		s.aliases[account_uid] = []db.Alias{}
+	}
+	mut account := s.accounts[account_uid]
+	account.current_alias = alias
+	s.accounts[account_uid] = account
+}
+
+fn (s TestStore) author_id_used(author_id string) bool {
+	for _, account in s.accounts {
+		if account.author_id == author_id {
+			return true
+		}
+	}
+	for used in s.used_author_ids {
+		if used == author_id {
+			return true
+		}
+	}
+	return false
+}
+
+fn (mut s TestStore) delete_account(account_uid string) ! {
+	if s.fail {
+		return error('store failure')
+	}
+	account := s.accounts[account_uid] or { return }
+	s.accounts.delete(account_uid)
+	s.aliases.delete(account_uid)
+	for token_hash, owner in s.sessions.clone() {
+		if owner == account_uid {
+			s.sessions.delete(token_hash)
+		}
+	}
+	// Retire the author id so it can never be handed out again.
+	s.used_author_ids << account.author_id
+}
+
+fn (mut s TestStore) set_password_hash(account_uid string, password_hash string) ! {
+	if s.fail {
+		return error('store failure')
+	}
+	mut account := s.accounts[account_uid]
+	account.password_hash = password_hash
+	s.accounts[account_uid] = account
+}
+
+fn (mut s TestStore) create_session(account_uid string, token_hash string) ! {
+	if s.fail {
+		return error('store failure')
+	}
+	s.sessions[token_hash] = account_uid
+}
+
+fn (s TestStore) account_by_session(token_hash string) !(db.Account, bool) {
+	if s.fail {
+		return error('store failure')
+	}
+	uid := s.sessions[token_hash] or { return db.Account{}, false }
+	account := s.accounts[uid] or { return db.Account{}, false }
+	return account, true
+}
+
+fn (mut s TestStore) delete_session(token_hash string) ! {
+	if s.fail {
+		return error('store failure')
+	}
+	s.sessions.delete(token_hash)
+}
+
 fn get(path string) http.Response {
 	mut server := new(new_test_store())
 	return server.handle(http.Request{
@@ -144,6 +295,46 @@ fn get_failing(path string) http.Response {
 		method: .get
 		url:    path
 	})
+}
+
+fn session_token(resp http.Response) string {
+	header := resp.header.get(.set_cookie) or { return '' }
+	parts := header.split(';')[0].split('=')
+	return if parts.len > 1 { parts[1] } else { '' }
+}
+
+fn authed_request(token string, method http.Method, url string, data string) http.Request {
+	mut req := http.Request{
+		method: method
+		url:    url
+		data:   data
+	}
+	if token != '' {
+		req.add_cookie(http.Cookie{
+			name:  'conam_session'
+			value: token
+		})
+	}
+	return req
+}
+
+fn numeric_author_id(body string, name string) string {
+	marker := '${name} - '
+	idx := body.index(marker) or { return '' }
+	rest := body[idx + marker.len..]
+	if rest.len < 10 {
+		return ''
+	}
+	id := rest[..10]
+	if id == '0000000000' {
+		return ''
+	}
+	for ch in id {
+		if ch < `0` || ch > `9` {
+			return ''
+		}
+	}
+	return id
 }
 
 fn test_index_lists_boards() {
@@ -659,12 +850,287 @@ fn test_escape_html() {
 	assert escape_html("it's") == 'it&#39;s'
 }
 
+fn test_index_account_bar_for_anonymous() {
+	resp := get('/')
+	assert resp.status_code == 200
+	assert resp.body.contains('id="account"')
+	assert resp.body.contains('href="/login/"')
+	assert resp.body.contains('href="/register/"')
+	// Login and registration live on their own pages, not the front page.
+	assert !resp.body.contains('action="/account/login/"')
+	assert !resp.body.contains('action="/account/register/"')
+}
+
+fn test_login_and_register_pages() {
+	login := get('/login/')
+	assert login.status_code == 200
+	assert login.body.contains('action="/account/login/"')
+
+	register := get('/register/')
+	assert register.status_code == 200
+	assert register.body.contains('action="/account/register/"')
+
+	redirect_resp := get('/login')
+	assert redirect_resp.status_code == 303
+	assert (redirect_resp.header.get(.location) or { '' }) == '/login/'
+
+	mut store := new_test_store()
+	mut server := new(store)
+	bad_login := server.handle(http.Request{
+		method: .post
+		url:    '/account/login/'
+		data:   'login=nobody&password=password123'
+	})
+	assert bad_login.status_code == 401
+	assert bad_login.body.contains('action="/account/login/"')
+}
+
+fn test_account_register_alias_and_posting_identity() {
+	mut store := new_test_store()
+	mut server := new(store)
+	resp := server.handle(http.Request{
+		method: .post
+		url:    '/account/register/'
+		data:   'alias=alice&password=password123&confirm=password123'
+	})
+	assert resp.status_code == 303
+	token := session_token(resp)
+	assert token != ''
+
+	home := server.handle(authed_request(token, .get, '/', ''))
+	assert home.body.contains('href="/account/"')
+	assert home.body.contains('Posting as alice - ')
+
+	board := server.handle(authed_request(token, .get, '/a/', ''))
+	assert board.body.contains('Posting as alice - ')
+
+	server.handle(authed_request(token, .post, '/a/', 'body=Account+thread'))
+	server.handle(authed_request(token, .post, '/a/test-uid-0/', 'body=Account+reply'))
+	thread_resp := server.handle(authed_request(token, .get, '/a/test-uid-0/', ''))
+	assert thread_resp.body.contains('Account thread')
+	assert thread_resp.body.contains('Account reply')
+	assert numeric_author_id(thread_resp.body, 'alice') != ''
+
+	rerenamed_resp := server.handle(authed_request(token, .post, '/account/alias/', 'alias=alice2'))
+	assert rerenamed_resp.status_code == 303
+	home2 := server.handle(authed_request(token, .get, '/', ''))
+	assert home2.body.contains('Posting as alice2 - ')
+
+	server.handle(authed_request(token, .post, '/a/test-uid-0/', 'body=Second+alias+reply'))
+	thread_resp2 := server.handle(authed_request(token, .get, '/a/test-uid-0/', ''))
+	assert numeric_author_id(thread_resp2.body, 'alice2') != ''
+
+	logout := server.handle(authed_request(token, .post, '/account/logout/', ''))
+	assert logout.status_code == 303
+	anon := server.handle(authed_request(token, .get, '/', ''))
+	assert anon.body.contains('Posting as Anonymous - 0000000000')
+
+	login := server.handle(http.Request{
+		method: .post
+		url:    '/account/login/'
+		data:   'login=alice2&password=password123'
+	})
+	assert login.status_code == 303
+	token2 := session_token(login)
+	assert token2 != '' && token2 != token
+	home3 := server.handle(authed_request(token2, .get, '/', ''))
+	assert home3.body.contains('Posting as alice2 - ')
+}
+
+fn test_account_register_without_alias_posts_as_anonymous() {
+	mut store := new_test_store()
+	mut server := new(store)
+	resp := server.handle(http.Request{
+		method: .post
+		url:    '/account/register/'
+		data:   'password=password123&confirm=password123'
+	})
+	assert resp.status_code == 303
+	token := session_token(resp)
+	assert token != ''
+	home := server.handle(authed_request(token, .get, '/', ''))
+	assert home.body.contains('Posting as Anonymous - ')
+	author_id := numeric_author_id(home.body, 'Posting as Anonymous')
+	assert author_id != ''
+
+	server.handle(authed_request(token, .post, '/account/logout/', ''))
+	login := server.handle(http.Request{
+		method: .post
+		url:    '/account/login/'
+		data:   'login=${author_id}&password=password123'
+	})
+	assert login.status_code == 303
+}
+
+fn test_account_settings_page_and_password_change() {
+	mut store := new_test_store()
+	mut server := new(store)
+	server.handle(http.Request{
+		method: .post
+		url:    '/account/register/'
+		data:   'alias=alice&password=password123&confirm=password123'
+	})
+	login_resp := server.handle(http.Request{
+		method: .post
+		url:    '/account/login/'
+		data:   'login=alice&password=password123'
+	})
+	token := session_token(login_resp)
+	assert token != ''
+
+	anon_settings := server.handle(http.Request{
+		method: .get
+		url:    '/account/'
+	})
+	assert anon_settings.status_code == 303
+
+	settings := server.handle(authed_request(token, .get, '/account/', ''))
+	assert settings.status_code == 200
+	// Account, password and delete each get their own box.
+	assert settings.body.split('<section class="box account-card">').len == 4
+	assert settings.body.contains('action="/account/alias/"')
+	assert settings.body.contains('action="/account/password/"')
+	assert settings.body.contains('action="/account/logout/"')
+
+	wrong := server.handle(authed_request(token, .post, '/account/password/',
+		'current_password=nope&new_password=newpassword456&confirm=newpassword456'))
+	assert wrong.status_code == 401
+
+	changed := server.handle(authed_request(token, .post, '/account/password/',
+		'current_password=password123&new_password=newpassword456&confirm=newpassword456'))
+	assert changed.status_code == 303
+
+	server.handle(authed_request(token, .post, '/account/logout/', ''))
+	old_login := server.handle(http.Request{
+		method: .post
+		url:    '/account/login/'
+		data:   'login=alice&password=password123'
+	})
+	assert old_login.status_code == 401
+	new_login := server.handle(http.Request{
+		method: .post
+		url:    '/account/login/'
+		data:   'login=alice&password=newpassword456'
+	})
+	assert new_login.status_code == 303
+}
+
+fn test_account_reset_alias_and_deletion() {
+	mut store := new_test_store()
+	mut server := new(store)
+	resp := server.handle(http.Request{
+		method: .post
+		url:    '/account/register/'
+		data:   'alias=alice&password=password123&confirm=password123'
+	})
+	token := session_token(resp)
+	assert token != ''
+
+	settings := server.handle(authed_request(token, .get, '/account/', ''))
+	assert settings.body.contains('action="/account/reset-alias/"')
+	assert settings.body.contains('action="/account/delete/"')
+
+	reset := server.handle(authed_request(token, .post, '/account/reset-alias/', ''))
+	assert reset.status_code == 303
+	home := server.handle(authed_request(token, .get, '/', ''))
+	old_author_id := numeric_author_id(home.body, 'Posting as Anonymous')
+	assert old_author_id != ''
+
+	wrong := server.handle(authed_request(token, .post, '/account/delete/', 'password=nope-nope'))
+	assert wrong.status_code == 401
+
+	deleted := server.handle(authed_request(token, .post, '/account/delete/', 'password=password123'))
+	assert deleted.status_code == 303
+
+	anon := server.handle(authed_request(token, .get, '/', ''))
+	assert anon.body.contains('Posting as Anonymous - 0000000000')
+
+	old_login := server.handle(http.Request{
+		method: .post
+		url:    '/account/login/'
+		data:   'login=${old_author_id}&password=password123'
+	})
+	assert old_login.status_code == 401
+
+	// The alias can be registered again, but the old numeric id is retired.
+	re_resp := server.handle(http.Request{
+		method: .post
+		url:    '/account/register/'
+		data:   'alias=alice&password=password123&confirm=password123'
+	})
+	assert re_resp.status_code == 303
+	token2 := session_token(re_resp)
+	home2 := server.handle(authed_request(token2, .get, '/', ''))
+	new_author_id := numeric_author_id(home2.body, 'Posting as alice')
+	assert new_author_id != '' && new_author_id != old_author_id
+}
+
+fn test_account_duplicate_and_wrong_password_rejected() {
+	mut store := new_test_store()
+	mut server := new(store)
+	server.handle(http.Request{
+		method: .post
+		url:    '/account/register/'
+		data:   'alias=alice&password=password123&confirm=password123'
+	})
+	dup := server.handle(http.Request{
+		method: .post
+		url:    '/account/register/'
+		data:   'alias=alice&password=password123&confirm=password123'
+	})
+	// Duplicate aliases are allowed across accounts.
+	assert dup.status_code == 303
+	assert session_token(dup) != ''
+
+	bad := server.handle(http.Request{
+		method: .post
+		url:    '/account/login/'
+		data:   'login=alice&password=wrong-password'
+	})
+	assert bad.status_code == 401
+}
+
+fn test_account_validation() {
+	mut store := new_test_store()
+	mut server := new(store)
+	short := server.handle(http.Request{
+		method: .post
+		url:    '/account/register/'
+		data:   'alias=alice&password=short&confirm=short'
+	})
+	assert short.status_code == 400
+
+	reserved := server.handle(http.Request{
+		method: .post
+		url:    '/account/register/'
+		data:   'alias=Anonymous&password=password123&confirm=password123'
+	})
+	assert reserved.status_code == 400
+
+	server.handle(http.Request{
+		method: .post
+		url:    '/account/register/'
+		data:   'alias=alice&password=password123&confirm=password123'
+	})
+	token_resp := server.handle(http.Request{
+		method: .post
+		url:    '/account/login/'
+		data:   'login=alice&password=password123'
+	})
+	token := session_token(token_resp)
+	assert token != ''
+	invalid := server.handle(authed_request(token, .post, '/account/alias/', 'alias=ab'))
+	assert invalid.status_code == 400
+}
+
 fn test_render_index_escapes_board_names() {
-	content := render_index([boards.Board{
-		slug:        'x'
-		name:        '<b>bad</b>'
-		description: 'd'
-	}])
+	content := render_index([
+		boards.Board{
+			slug:        'x'
+			name:        '<b>bad</b>'
+			description: 'd'
+		},
+	], db.Account{}, false, '')
 	assert content.contains('&lt;b&gt;bad&lt;/b&gt;')
 	assert !content.contains('<b>bad</b>')
 }

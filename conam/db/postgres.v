@@ -115,10 +115,10 @@ $if conam_pg ? {
 		return list
 	}
 
-	pub fn (c Client) create_thread(board_slug string, subject string, body string) !Thread {
+	pub fn (c Client) create_thread(board_slug string, subject string, body string, author_name string, author_id string) !Thread {
 		uid := new_uid()!
 		c.pool.exec_param_many('INSERT INTO threads (uid, board_slug, subject, body, author_name, author_id) VALUES ($1, $2, $3, $4, $5, $6)',
-			[uid, board_slug, subject, body, anonymous_author_name, anonymous_author_id])!
+			[uid, board_slug, subject, body, author_name, author_id])!
 		c.pool.exec_param_many('DELETE FROM threads WHERE board_slug = $1 AND uid NOT IN (SELECT uid FROM threads WHERE board_slug = $1 ORDER BY last_activity_at DESC, created_at DESC LIMIT $2)',
 			[board_slug, max_threads_per_board.str()])!
 		created, found := c.thread_by_uid(uid)!
@@ -160,11 +160,11 @@ $if conam_pg ? {
 		return list
 	}
 
-	pub fn (c Client) create_reply(thread_uid string, reply_to_uid string, body string) !Post {
+	pub fn (c Client) create_reply(thread_uid string, reply_to_uid string, body string, author_name string, author_id string) !Post {
 		uid := new_uid()!
 		target := if reply_to_uid == thread_uid { '' } else { reply_to_uid }
 		rows := c.pool.exec_param_many("INSERT INTO posts (uid, thread_uid, reply_to_uid, body, author_name, author_id) VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6) RETURNING uid, thread_uid, coalesce(reply_to_uid, ''), body, author_name, author_id, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')",
-			[uid, thread_uid, target, body, anonymous_author_name, anonymous_author_id])!
+			[uid, thread_uid, target, body, author_name, author_id])!
 		if rows.len == 0 {
 			return error('db: reply insert returned no row')
 		}
@@ -182,6 +182,113 @@ $if conam_pg ? {
 			author_id:    row.val(5)
 			created_at:   row.val(6)
 		}
+	}
+
+	const account_columns = "a.uid, a.password_hash, a.current_alias, a.author_id, to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')"
+
+	fn account_from_row(row pg.Row) Account {
+		return Account{
+			uid:           row.val(0)
+			password_hash: row.val(1)
+			current_alias: row.val(2)
+			author_id:     row.val(3)
+			created_at:    row.val(4)
+		}
+	}
+
+	pub fn (c Client) create_account(password_hash string, alias string) !Account {
+		mut author_id := new_author_id()!
+		for _ in 0 .. 100 {
+			if !(c.author_id_used(author_id)!) {
+				break
+			}
+			author_id = new_author_id()!
+		}
+		if c.author_id_used(author_id)! {
+			return error('db: could not generate a unique author id')
+		}
+		uid := new_uid()!
+		c.pool.exec_param_many('INSERT INTO accounts (uid, password_hash, current_alias, author_id) VALUES ($1, $2, $3, $4)',
+			[uid, password_hash, alias, author_id])!
+		if alias != '' {
+			c.pool.exec_param_many('INSERT INTO aliases (uid, account_uid, name) VALUES ($1, $2, $3)',
+				[new_uid()!, uid, alias])!
+		}
+		rows := c.pool.exec_param_many('SELECT ${account_columns} FROM accounts a WHERE a.uid = $1', [uid])!
+		if rows.len == 0 {
+			return error('db: account insert returned no row')
+		}
+		return account_from_row(rows[0])
+	}
+
+	pub fn (c Client) account_by_login(login string) !(Account, bool) {
+		if login == '' {
+			return Account{}, false
+		}
+		rows := c.pool.exec_param_many("SELECT ${account_columns} FROM accounts a WHERE a.author_id = $1 OR (a.current_alias <> '' AND lower(a.current_alias) = lower($1)) ORDER BY a.created_at ASC LIMIT 1",
+			[login])!
+		if rows.len == 0 {
+			return Account{}, false
+		}
+		return account_from_row(rows[0]), true
+	}
+
+	pub fn (c Client) rename_alias(account_uid string, alias string) ! {
+		c.pool.exec_param_many('DELETE FROM aliases WHERE account_uid = $1', [account_uid])!
+		if alias != '' {
+			c.pool.exec_param_many('INSERT INTO aliases (uid, account_uid, name) VALUES ($1, $2, $3)',
+				[new_uid()!, account_uid, alias])!
+		}
+		c.pool.exec_param_many('UPDATE accounts SET current_alias = $1 WHERE uid = $2', [
+			alias,
+			account_uid,
+		])!
+	}
+
+	// author_id_used reports whether an author id is in use or retired.
+	fn (c Client) author_id_used(author_id string) !bool {
+		mut rows := c.pool.exec_param_many('SELECT uid FROM accounts WHERE author_id = $1', [author_id])!
+		if rows.len > 0 {
+			return true
+		}
+		rows = c.pool.exec_param_many('SELECT author_id FROM used_author_ids WHERE author_id = $1', [author_id])!
+		return rows.len > 0
+	}
+
+	pub fn (c Client) delete_account(account_uid string) ! {
+		rows := c.pool.exec_param_many('SELECT author_id FROM accounts WHERE uid = $1', [account_uid])!
+		if rows.len == 0 {
+			return
+		}
+		// Retire the author id first so it can never be handed out again.
+		c.pool.exec_param_many('INSERT INTO used_author_ids (author_id) VALUES ($1) ON CONFLICT DO NOTHING',
+			[rows[0].val(0)])!
+		c.pool.exec_param_many('DELETE FROM accounts WHERE uid = $1', [account_uid])!
+	}
+
+	pub fn (c Client) set_password_hash(account_uid string, password_hash string) ! {
+		c.pool.exec_param_many('UPDATE accounts SET password_hash = $1 WHERE uid = $2', [
+			password_hash,
+			account_uid,
+		])!
+	}
+
+	pub fn (c Client) create_session(account_uid string, token_hash string) ! {
+		c.pool.exec_param_many('INSERT INTO sessions (token_hash, account_uid) VALUES ($1, $2)',
+			[token_hash, account_uid])!
+	}
+
+	pub fn (c Client) account_by_session(token_hash string) !(Account, bool) {
+		rows := c.pool.exec_param_many("SELECT ${account_columns} FROM sessions s JOIN accounts a ON a.uid = s.account_uid WHERE s.token_hash = $1 AND s.expires_at > now()",
+			[token_hash])!
+		if rows.len == 0 {
+			return Account{}, false
+		}
+		return account_from_row(rows[0]), true
+	}
+
+	pub fn (c Client) delete_session(token_hash string) ! {
+		c.pool.exec_param_many('DELETE FROM sessions WHERE token_hash = $1', [token_hash])!
 	}
 
 	fn board_from_row(row pg.Row) boards.Board {
@@ -237,7 +344,7 @@ $if conam_pg ? {
 		return error(not_compiled_in)
 	}
 
-	pub fn (c Client) create_thread(_board_slug string, _subject string, _body string) !Thread {
+	pub fn (c Client) create_thread(_board_slug string, _subject string, _body string, _author_name string, _author_id string) !Thread {
 		return error(not_compiled_in)
 	}
 
@@ -249,7 +356,39 @@ $if conam_pg ? {
 		return error(not_compiled_in)
 	}
 
-	pub fn (c Client) create_reply(_thread_uid string, _reply_to_uid string, _body string) !Post {
+	pub fn (c Client) create_reply(_thread_uid string, _reply_to_uid string, _body string, _author_name string, _author_id string) !Post {
+		return error(not_compiled_in)
+	}
+
+	pub fn (c Client) create_account(_password_hash string, _alias string) !Account {
+		return error(not_compiled_in)
+	}
+
+	pub fn (c Client) account_by_login(_login string) !(Account, bool) {
+		return error(not_compiled_in)
+	}
+
+	pub fn (c Client) rename_alias(_account_uid string, _alias string) ! {
+		return error(not_compiled_in)
+	}
+
+	pub fn (c Client) delete_account(_account_uid string) ! {
+		return error(not_compiled_in)
+	}
+
+	pub fn (c Client) set_password_hash(_account_uid string, _password_hash string) ! {
+		return error(not_compiled_in)
+	}
+
+	pub fn (c Client) create_session(_account_uid string, _token_hash string) ! {
+		return error(not_compiled_in)
+	}
+
+	pub fn (c Client) account_by_session(_token_hash string) !(Account, bool) {
+		return error(not_compiled_in)
+	}
+
+	pub fn (c Client) delete_session(_token_hash string) ! {
 		return error(not_compiled_in)
 	}
 }

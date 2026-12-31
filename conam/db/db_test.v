@@ -89,7 +89,7 @@ fn test_postgres_live() {
 
 	// Posting a thread stores it and lists it newest-first.
 	subject := 'live test ${new_uid()!}'
-	created := client.create_thread('a', subject, 'live test body')!
+	created := client.create_thread('a', subject, 'live test body', anonymous_author_name, anonymous_author_id)!
 	assert created.board_slug == 'a'
 	assert created.created_at.len == 16
 	thread_list := client.threads('a')!
@@ -99,13 +99,13 @@ fn test_postgres_live() {
 	assert thread_list[0].reply_count == 0
 
 	// A reply is stored, listed oldest-first, and bumps the count.
-	reply := client.create_reply(created.uid, '', 'live reply body')!
+	reply := client.create_reply(created.uid, '', 'live reply body', anonymous_author_name, anonymous_author_id)!
 	assert reply.thread_uid == created.uid
 	reply_list := client.replies(created.uid)!
 	assert reply_list.len == 1
 	assert reply_list[0].uid == reply.uid
 
-	targeted := client.create_reply(created.uid, reply.uid, 'targeted reply body')!
+	targeted := client.create_reply(created.uid, reply.uid, 'targeted reply body', anonymous_author_name, anonymous_author_id)!
 	assert targeted.reply_to_uid == reply.uid
 	assert client.replies(created.uid)!.len == 2
 
@@ -115,4 +115,46 @@ fn test_postgres_live() {
 
 	_, thread_missing := client.thread_by_uid('nope-not-a-thread')!
 	assert !thread_missing
+
+	// Accounts, aliases and sessions round-trip through PostgreSQL.
+	suffix := new_uid()!
+	first_alias := 'live${suffix}'
+	second_alias := 'live2${suffix}'
+	account := client.create_account('stored-hash', first_alias)!
+	assert account.current_alias == first_alias
+	assert account.author_id.len == 10 && account.author_id != '0000000000'
+	by_id, id_found := client.account_by_login(account.author_id)!
+	assert id_found && by_id.uid == account.uid
+	by_alias, alias_found := client.account_by_login(first_alias)!
+	assert alias_found && by_alias.uid == account.uid
+	client.rename_alias(account.uid, second_alias)!
+	current, _ := client.account_by_login(second_alias)!
+	assert current.current_alias == second_alias
+	_, old_alias := client.account_by_login(first_alias)!
+	assert !old_alias
+	client.set_password_hash(account.uid, 'new-hash')!
+	updated, _ := client.account_by_login(second_alias)!
+	assert updated.password_hash == 'new-hash'
+	client.create_session(account.uid, 'token-${suffix}')!
+	session_account, session_found := client.account_by_session('token-${suffix}')!
+	assert session_found && session_account.uid == account.uid
+	client.delete_session('token-${suffix}')!
+	_, after_logout := client.account_by_session('token-${suffix}')!
+	assert !after_logout
+
+	// A thread sent as an alias stores that author.
+	signed := client.create_thread('a', 'signed ${suffix}', 'signed body', second_alias, 'acct-1')!
+	assert signed.author_name == second_alias
+	assert signed.author_id == 'acct-1'
+
+	client.rename_alias(account.uid, '')!
+	cleared, cleared_found := client.account_by_login(account.author_id)!
+	assert cleared_found && cleared.current_alias == ''
+
+	// Deletion retires the author id forever; the alias may be reused.
+	client.delete_account(account.uid)!
+	_, gone_by_id := client.account_by_login(account.author_id)!
+	assert !gone_by_id
+	replacement := client.create_account('hash-2', second_alias)!
+	assert replacement.author_id != account.author_id
 }

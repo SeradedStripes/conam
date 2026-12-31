@@ -1,0 +1,13 @@
+<section class="box account-page">
+	<h2 class="box-header">Log in</h2>
+	<div class="box-body">
+		<p class="account-error">{{error}}</p>
+		<form class="account-page-form" method="post" action="/account/login/">
+			<label>Alias or ID <input type="text" name="login" placeholder="Alias or user ID" autocomplete="username" required></label>
+			<label>Password <input type="password" name="password" placeholder="Password" autocomplete="current-password" required></label>
+			<button type="submit">Log in</button>
+		</form>
+		<p>No account yet? <a href="/register/">Register</a></p>
+		<p><a href="/">&lsaquo; Back to boards</a></p>
+	</div>
+</section>

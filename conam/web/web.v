@@ -35,6 +35,18 @@ const max_body_length = 4000
 fn (mut s Server) route(req http.Request, path string) http.Response {
 	if req.method == .post {
 		parts := path_parts(path)
+		if parts.len == 2 && parts[0] == 'account' {
+			match parts[1] {
+				'register' { return s.register_account(req) }
+				'login' { return s.login_account(req) }
+				'logout' { return s.logout_account(req) }
+				'alias' { return s.rename_account_alias(req) }
+				'reset-alias' { return s.reset_account_alias(req) }
+				'password' { return s.change_account_password(req) }
+				'delete' { return s.delete_account(req) }
+				else { return not_found() }
+			}
+		}
 		if parts.len == 1 {
 			return s.create_thread(req, parts[0])
 		}
@@ -48,7 +60,7 @@ fn (mut s Server) route(req http.Request, path string) http.Response {
 	}
 	match path {
 		'/' {
-			return s.index()
+			return s.index_page(req, .ok, '')
 		}
 		'/style.css' {
 			return stylesheet_response()
@@ -65,6 +77,24 @@ fn (mut s Server) route(req http.Request, path string) http.Response {
 		'/faq/' {
 			return html_response(.ok, render_faq())
 		}
+		'/login' {
+			return redirect('/login/')
+		}
+		'/login/' {
+			return s.login_page(.ok, '')
+		}
+		'/register' {
+			return redirect('/register/')
+		}
+		'/register/' {
+			return s.register_page(.ok, '')
+		}
+		'/account' {
+			return redirect('/account/')
+		}
+		'/account/' {
+			return s.account_settings(req)
+		}
 		else {
 			parts := path_parts(path)
 			if parts.len == 0 || parts.len > 2 {
@@ -79,7 +109,7 @@ fn (mut s Server) route(req http.Request, path string) http.Response {
 				if path == '/${slug}' {
 					return redirect('/${slug}/')
 				}
-				return s.board_page(board, .ok, '', '', '')
+				return s.board_page(req, board, .ok, '', '', '')
 			}
 			thread_uid := parts[1]
 			op, thread_found := s.store.thread_by_uid(thread_uid) or { return internal_error() }
@@ -89,7 +119,7 @@ fn (mut s Server) route(req http.Request, path string) http.Response {
 			if path == '/${slug}/${thread_uid}' {
 				return redirect('/${slug}/${thread_uid}/${query_suffix(req)}')
 			}
-			return s.thread_page(board, op, .ok, '', '', query_param(req, 'reply_to'))
+			return s.thread_page(req, board, op, .ok, '', '', query_param(req, 'reply_to'))
 		}
 	}
 }
@@ -103,15 +133,20 @@ fn path_parts(path string) []string {
 	return trimmed.split('/')
 }
 
-fn (mut s Server) thread_page(board boards.Board, op db.Thread, status http.Status, error_message string, draft_body string, reply_to_raw string) http.Response {
+fn (mut s Server) thread_page(req http.Request, board boards.Board, op db.Thread, status http.Status, error_message string, draft_body string, reply_to_raw string) http.Response {
 	replies := s.store.replies(op.uid) or { return internal_error() }
 	target := resolve_reply_target(op, replies, reply_to_raw)
-	return html_response(status, render_thread(board, op, replies, error_message, draft_body, target))
+	account, logged_in := s.current_account(req) or { return internal_error() }
+	posting_name, posting_id := posting_identity(account, logged_in)
+	return html_response(status,
+		render_thread(board, op, replies, error_message, draft_body, target, posting_name, posting_id))
 }
 
-fn (mut s Server) board_page(board boards.Board, status http.Status, error_message string, subject string, body string) http.Response {
+fn (mut s Server) board_page(req http.Request, board boards.Board, status http.Status, error_message string, subject string, body string) http.Response {
 	threads := s.store.threads(board.slug) or { return internal_error() }
-	return html_response(status, render_board(board, threads, error_message, subject, body))
+	account, logged_in := s.current_account(req) or { return internal_error() }
+	posting_name, posting_id := posting_identity(account, logged_in)
+	return html_response(status, render_board(board, threads, error_message, subject, body, posting_name, posting_id))
 }
 
 fn query_string(req http.Request) string {
@@ -170,9 +205,13 @@ fn (mut s Server) create_reply(req http.Request, slug string, thread_uid string)
 		message = 'Reply text is too long (max ${max_body_length} characters).'
 	}
 	if message != '' {
-		return s.thread_page(board, op, .bad_request, message, body, raw_target)
+		return s.thread_page(req, board, op, .bad_request, message, body, raw_target)
 	}
-	created := s.store.create_reply(thread_uid, target, body) or { return internal_error() }
+	account, logged_in := s.current_account(req) or { return internal_error() }
+	posting_name, posting_id := posting_identity(account, logged_in)
+	created := s.store.create_reply(thread_uid, target, body, posting_name, posting_id) or {
+		return internal_error()
+	}
 	return redirect('/${slug}/${thread_uid}/#post-${created.uid}')
 }
 
@@ -185,7 +224,7 @@ fn (mut s Server) create_thread(req http.Request, slug string) http.Response {
 	subject := (form['subject'] or { '' }).trim_space()
 	body := (form['body'] or { '' }).trim_space()
 	if board.donor_only_threads {
-		return s.board_page(board, .forbidden, 'Only Donors can create threads on this board.', subject, body)
+		return s.board_page(req, board, .forbidden, 'Only Donors can create threads on this board.', subject, body)
 	}
 	mut message := ''
 	if body == '' {
@@ -196,15 +235,20 @@ fn (mut s Server) create_thread(req http.Request, slug string) http.Response {
 		message = 'Post text is too long (max ${max_body_length} characters).'
 	}
 	if message != '' {
-		return s.board_page(board, .bad_request, message, subject, body)
+		return s.board_page(req, board, .bad_request, message, subject, body)
 	}
-	s.store.create_thread(board.slug, subject, body) or { return internal_error() }
+	account, logged_in := s.current_account(req) or { return internal_error() }
+	posting_name, posting_id := posting_identity(account, logged_in)
+	s.store.create_thread(board.slug, subject, body, posting_name, posting_id) or {
+		return internal_error()
+	}
 	return redirect('/${slug}/')
 }
 
-fn (mut s Server) index() http.Response {
+fn (mut s Server) index_page(req http.Request, status http.Status, error_message string) http.Response {
 	list := s.store.boards() or { return internal_error() }
-	return html_response(.ok, render_index(list))
+	account, logged_in := s.current_account(req) or { return internal_error() }
+	return html_response(status, render_index(list, account, logged_in, error_message))
 }
 
 fn stylesheet_response() http.Response {

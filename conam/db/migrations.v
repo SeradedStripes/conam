@@ -33,6 +33,11 @@ fn migrations() []Migration {
 			name:    'post_parents'
 			source:  $embed_file('migrations/0004_post_parents.sql').to_string()
 		},
+		Migration{
+			version: 5
+			name:    'accounts'
+			source:  $embed_file('migrations/0005_accounts.sql').to_string()
+		},
 	]
 }
 

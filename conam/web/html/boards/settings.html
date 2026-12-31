@@ -1,0 +1,40 @@
+<p class="account-error">{{error}}</p>
+<section class="box account-card">
+	<h2 class="box-header">Account settings</h2>
+	<div class="box-body">
+		<p><strong>Posting as {{posting_name}} - {{posting_id}}</strong></p>
+		<p>Roles: User</p>
+		<h3>Alias</h3>
+		<p>Your account has one alias, or none to post as Anonymous. Changing it changes the name you post as and log in with.</p>
+		<form class="account-form" method="post" action="/account/alias/">
+			<label>Alias (optional) <input type="text" name="alias" value="{{current_alias}}" placeholder="Anonymous (default)"></label>
+			<button type="submit">Change alias</button>
+			<button type="submit" formaction="/account/reset-alias/">Reset alias</button>
+		</form>
+		<form class="account-form" method="post" action="/account/logout/">
+			<button type="submit">Log out</button>
+		</form>
+	</div>
+</section>
+<section class="box account-card">
+	<h2 class="box-header">Password</h2>
+	<div class="box-body">
+		<form class="account-page-form" method="post" action="/account/password/">
+			<label>Current password <input type="password" name="current_password" autocomplete="current-password" required></label>
+			<label>New password <input type="password" name="new_password" autocomplete="new-password" required></label>
+			<label>Confirm new password <input type="password" name="confirm" autocomplete="new-password" required></label>
+			<button type="submit">Change password</button>
+		</form>
+	</div>
+</section>
+<section class="box account-card">
+	<h2 class="box-header">Delete account</h2>
+	<div class="box-body">
+		<p>Deleting your account permanently removes it and all your sessions. Your numeric ID will never be reused.</p>
+		<form class="account-page-form" method="post" action="/account/delete/">
+			<label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+			<button class="danger-button" type="submit">Delete account</button>
+		</form>
+	</div>
+</section>
+<p><a href="/">&lsaquo; Back to boards</a></p>
